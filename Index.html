@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>מעקב יומי — HbA1C ומשקל</title>
+
+  <!-- iOS Home Screen App (PWA) Support -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="מעקב HbA1C" />
+  <link id="ios-icon" rel="apple-touch-icon" sizes="180x180" href="" />
+
+  <script>
+    (function generateIosIcon() {
+      const c = document.createElement('canvas');
+      c.width = 180;
+      c.height = 180;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 180, 180);
+      grad.addColorStop(0, '#0f766e');
+      grad.addColorStop(1, '#10b981');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 180, 180);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('A1C', 90, 78);
+
+      ctx.font = '600 24px sans-serif';
+      ctx.fillStyle = '#ccfbf1';
+      ctx.fillText('מעקב יומי', 90, 128);
+
+      document.getElementById('ios-icon').href = c.toDataURL('image/png');
+    })();
+  </script>
+
+  <!-- Google Fonts: Heebo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Heebo', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              200: '#99f6e4',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Heebo', sans-serif;
+      background-color: #e2e8f0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .progress-fill {
+      transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .safe-top {
+      padding-top: max(1.5rem, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-brand-100 selection:text-brand-900">
+
+  <div id="app" class="max-w-md mx-auto min-h-screen bg-slate-50 shadow-2xl relative flex flex-col pb-24">
+
+    <!-- Top App Header -->
+    <header class="bg-gradient-to-l from-brand-700 to-emerald-600 text-white px-5 pb-5 safe-top rounded-b-3xl shadow-md sticky top-0 z-30">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-brand-100 tracking-wide">תוכנית אישית • 2,000 קלוריות</p>
+          <h1 id="headerTitle" class="text-xl font-bold mt-0.5">המעקב היומי שלי</h1>
+        </div>
+        <div id="syncBadge" class="flex items-center gap-1.5 bg-white/15 backdrop-blur-sm px-3 py-1.5 rounded-full text-xs font-medium">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+          <span id="syncText">מתחבר...</span>
+        </div>
+      </div>
+
+      <div id="dateNavBar" class="mt-4 flex items-center justify-between bg-white/15 backdrop-blur-sm rounded-2xl px-2 py-1.5">
+        <button id="prevDayBtn" aria-label="יום קודם" class="p-2 rounded-xl hover:bg-white/20 active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+        <div class="text-center flex flex-col items-center">
+          <span id="currentDateLabel" class="text-sm font-semibold">טוען תאריך...</span>
+          <button id="jumpTodayBtn" class="hidden text-[11px] text-brand-100 underline mt-0.5 hover:text-white">חזור להיום</button>
+        </div>
+        <button id="nextDayBtn" aria-label="יום הבא" class="p-2 rounded-xl hover:bg-white/20 active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 px-4 pt-4 space-y-4">
+
+      <!-- ==================== TAB 1: היום ==================== -->
+      <section id="tab-today" class="space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-sm font-bold text-slate-700">סיכום יומי</span>
+            <span id="tasksCounterBadge" class="text-xs font-bold bg-brand-50 text-brand-700 px-2.5 py-1 rounded-full">0 / 7 הושלמו</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-slate-50 rounded-xl p-3">
+              <div class="flex justify-between items-baseline mb-1.5">
+                <span class="text-xs font-medium text-slate-500">קלוריות</span>
+                <span class="text-xs font-bold text-slate-800"><span id="calLogged">0</span> / 2,000</span>
+              </div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div id="calProgressBar" class="progress-fill h-full bg-brand-600 rounded-full" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-3">
+              <div class="flex justify-between items-baseline mb-1.5">
+                <span class="text-xs font-medium text-slate-500">חלבון</span>
+                <span class="text-xs font-bold text-slate-800"><span id="protLogged">0</span> / 138 ג'</span>
+              </div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div id="protProgressBar" class="progress-fill h-full bg-emerald-500 rounded-full" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Daily Weigh-In -->
+        <div id="quickWeighInCard" class="bg-gradient-to-l from-amber-50 to-orange-50 rounded-2xl p-4 border border-amber-200/70 shadow-sm">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="text-lg">⚖️</span>
+            <div>
+              <h2 class="text-sm font-bold text-slate-800">שקילת בוקר מהירה</h2>
+              <p class="text-xs text-slate-500">אחרי שירותים, לפני אוכל ושתייה</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 mt-2">
+            <input id="quickWeightInput" type="number" step="0.1" min="40" max="200" placeholder="למשל 83.6"
+              class="flex-1 bg-white border border-amber-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <button id="quickWeightSaveBtn" class="bg-brand-600 hover:bg-brand-700 active:scale-95 text-white font-semibold text-sm px-5 py-2.5 rounded-xl shadow-sm transition">
+              שמור
+            </button>
+          </div>
+        </div>
+
+        <div id="loggedWeightBanner" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">✓</span>
+            <div>
+              <p class="text-xs text-emerald-700 font-medium">שקילה נרשמה ליום זה</p>
+              <p class="text-sm font-bold text-emerald-900"><span id="loggedWeightValue">--</span> ק״ג</p>
+            </div>
+          </div>
+          <button id="editLoggedWeightBtn" class="text-xs font-semibold text-emerald-700 bg-white px-3 py-1.5 rounded-xl border border-emerald-200 hover:bg-emerald-100 transition">
+            עדכן
+          </button>
+        </div>
+
+        <!-- Checklist Container -->
+        <div id="checklistContainer" class="space-y-4"></div>
+
+        <!-- Water Tracker -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-xl">💧</span>
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">מעקב שתייה יומי</h3>
+                <p class="text-xs text-slate-500">יעד: 2.5–3 ליטר (12 כוסות)</p>
+              </div>
+            </div>
+            <div class="text-left">
+              <span id="waterLitersLabel" class="text-base font-extrabold text-sky-600">0.0 ליטר</span>
+              <p id="waterGlassesLabel" class="text-[11px] text-slate-400">0 / 12 כוסות</p>
+            </div>
+          </div>
+          <div class="w-full h-3.5 bg-sky-50 rounded-full overflow-hidden border border-sky-100 mb-3">
+            <div id="waterProgressBar" class="progress-fill h-full bg-gradient-to-l from-sky-500 to-cyan-400 rounded-full" style="width: 0%"></div>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <button id="waterMinusBtn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-sm transition">− כוס (250 מ״ל)</button>
+            <button id="waterPlusBtn" class="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-bold text-sm shadow-sm transition">+ כוס (250 מ״ל)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: שקילה ומעקב ==================== -->
+      <section id="tab-weight" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">רישום שקילה חדשה</h2>
+          <div class="grid grid-cols-2 gap-2.5 mb-3">
+            <div>
+              <label for="weightDateInput" class="block text-xs font-medium text-slate-500 mb-1">תאריך</label>
+              <input id="weightDateInput" type="date" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div>
+              <label for="weightValueInput" class="block text-xs font-medium text-slate-500 mb-1">משקל (ק״ג)</label>
+              <input id="weightValueInput" type="number" step="0.1" min="40" max="200" placeholder="83.5" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+          </div>
+          <button id="saveWeightBtn" class="w-full bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-bold text-sm py-3 rounded-xl shadow-sm transition">שמור שקילה</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 text-center">
+            <p class="text-[11px] font-medium text-slate-500">משקל אחרון</p>
+            <p id="metricLatest" class="text-lg font-extrabold text-slate-800 mt-1">--</p>
+            <p class="text-[10px] text-slate-400">ק״ג</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 text-center">
+            <p class="text-[11px] font-medium text-slate-500">ממוצע 7 ימים</p>
+            <p id="metricAvg7" class="text-lg font-extrabold text-brand-700 mt-1">--</p>
+            <p class="text-[10px] text-slate-400">ק״ג</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 text-center">
+            <p class="text-[11px] font-medium text-slate-500">שינוי מ-84.0</p>
+            <p id="metricChange" class="text-lg font-extrabold text-emerald-600 mt-1">--</p>
+            <p class="text-[10px] text-slate-400">ק״ג</p>
+          </div>
+        </div>
+
+        <div id="trendStatusCard" class="bg-brand-50 border border-brand-200 rounded-2xl p-3.5 flex items-start gap-3">
+          <span id="trendStatusIcon" class="text-xl mt-0.5">📊</span>
+          <div>
+            <h3 id="trendStatusTitle" class="text-xs font-bold text-brand-900">מגמת ממוצע שבועי</h3>
+            <p id="trendStatusDesc" class="text-xs text-brand-800/80 mt-0.5 leading-relaxed">הזן שקילות יומיות כדי לראות את השינוי בממוצע השבועי שלך.</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">גרף שקילה וממוצע נע (7 ימים)</h3>
+          <div class="relative w-full h-56"><canvas id="weightChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-800">היסטוריית שקילות</h3>
+            <span id="weightCountLabel" class="text-xs text-slate-400">0 רשומות</span>
+          </div>
+          <div id="weightHistoryList" class="divide-y divide-slate-100">
+            <p class="text-xs text-slate-400 text-center py-4">עדיין לא נרשמו שקילות.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: התוכנית ==================== -->
+      <section id="tab-plan" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">יעדי התזונה היומיים שלך</h2>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-brand-50 rounded-xl p-3 border border-brand-100">
+              <p class="text-xs text-brand-700 font-medium">קלוריות ליום</p>
+              <p class="text-lg font-extrabold text-brand-900 mt-0.5">~2,000</p>
+              <p class="text-[11px] text-brand-700/80">גירעון מתון של ~500</p>
+            </div>
+            <div class="bg-emerald-50 rounded-xl p-3 border border-emerald-100">
+              <p class="text-xs text-emerald-700 font-medium">חלבון</p>
+              <p class="text-lg font-extrabold text-emerald-900 mt-0.5">130–140 ג'</p>
+              <p class="text-[11px] text-emerald-700/80">שימור שריר ושובע</p>
+            </div>
+            <div class="bg-amber-50 rounded-xl p-3 border border-amber-100">
+              <p class="text-xs text-amber-700 font-medium">פחמימות מורכבות</p>
+              <p class="text-lg font-extrabold text-amber-900 mt-0.5">140–150 ג'</p>
+              <p class="text-[11px] text-amber-700/80">מפוזרות במנות קטנות</p>
+            </div>
+            <div class="bg-sky-50 rounded-xl p-3 border border-sky-100">
+              <p class="text-xs text-sky-700 font-medium">שומנים בריאים</p>
+              <p class="text-lg font-extrabold text-sky-900 mt-0.5">75–80 ג'</p>
+              <p class="text-[11px] text-sky-700/80">שמן זית, אבוקדו, טחינה</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+          <h2 class="text-sm font-bold text-slate-800">כללי זהב להורדת HbA1C</h2>
+          <div class="flex items-start gap-3 bg-slate-50 p-3 rounded-xl">
+            <span class="text-lg">🥗</span>
+            <div>
+              <h3 class="text-xs font-bold text-slate-800">סדר האכילה בארוחה</h3>
+              <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">מתחילים תמיד ב<strong>ירקות ← חלבון ← פחמימה</strong>. זה מפחית משמעותית את קפיצת הסוכר שאחרי הארוחה.</p>
+            </div>
+          </div>
+          <div class="flex items-start gap-3 bg-slate-50 p-3 rounded-xl">
+            <span class="text-lg">🚶‍♂️</span>
+            <div>
+              <h3 class="text-xs font-bold text-slate-800">הליכה קצרה אחרי האוכל</h3>
+              <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">10–15 דקות הליכה מתונה אחרי ארוחה עיקרית עוזרות לשרירים לקלוט את הסוכר מהדם באופן מיידי.</p>
+            </div>
+          </div>
+          <div class="flex items-start gap-3 bg-slate-50 p-3 rounded-xl">
+            <span class="text-lg">🔄</span>
+            <div>
+              <h3 class="text-xs font-bold text-slate-800">כלל ההחלפות החכמות</h3>
+              <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">חלבון מחליפים לפי <strong>גרם חלבון</strong> (לא לפי משקל), פחמימה מחליפים ב<strong>פחמימה עשירה בסיבים</strong>, ושומן בריא נמדד ב<strong>כפות</strong>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-start gap-3">
+            <span class="text-xl">💡</span>
+            <div>
+              <h3 class="text-sm font-bold text-amber-900">כלל התאמה במקרה של עצירה</h3>
+              <p class="text-xs text-amber-900/85 mt-1 leading-relaxed">אם הממוצע השבועי תקוע שבועיים רצופים — מורידים את פרוסת הלחם בארוחת הערב (חיסכון של ~100 קלוריות ו-15 ג' פחמימה).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+          <h3 class="text-sm font-bold text-slate-800 mb-1">גיבוי וייצוא נתונים</h3>
+          <p class="text-xs text-slate-500 mb-3">הורד את היסטוריית השקילות שלך כקובץ אקסל (CSV) בכל עת.</p>
+          <button id="exportCsvBtn" class="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 active:scale-[0.99] text-white font-semibold text-sm py-3 rounded-xl shadow-sm transition">
+            ייצוא נתונים (CSV)
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 pt-2 safe-bottom z-40">
+      <div class="grid grid-cols-3 gap-1">
+        <button data-tab="today" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-brand-700 bg-brand-50 font-bold transition">
+          <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          <span class="text-xs">היום</span>
+        </button>
+        <button data-tab="weight" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-500 hover:bg-slate-50 font-medium transition">
+          <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+          </svg>
+          <span class="text-xs">שקילה ומעקב</span>
+        </button>
+        <button data-tab="plan" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-500 hover:bg-slate-50 font-medium transition">
+          <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+          <span class="text-xs">התוכנית</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ==================== MEAL SWAP & LEARNING MODAL ==================== -->
+    <div id="swapModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+          <div>
+            <p class="text-[11px] font-bold text-brand-700">מנוע החלפות לומד • HbA1C</p>
+            <h3 id="swapModalTitle" class="text-base font-extrabold text-slate-800">עריכת ארוחה</h3>
+          </div>
+          <button id="closeSwapModalBtn" class="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-100">✕</button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200/70">
+            <p class="text-[11px] font-bold text-slate-500 mb-1">יעד הארוחה המקורית:</p>
+            <p id="swapOriginalDesc" class="text-xs text-slate-700 leading-relaxed"></p>
+            <p id="swapOriginalMacros" class="text-xs font-bold text-brand-700 mt-1.5"></p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">1. איזה רכיב בארוחה תרצה להחליף?</label>
+            <div id="swapRoleTabs" class="grid grid-cols-3 gap-2">
+              <button type="button" data-role="protein" class="role-btn py-2 rounded-xl text-xs font-bold border transition">🥩 חלבון</button>
+              <button type="button" data-role="carb" class="role-btn py-2 rounded-xl text-xs font-bold border transition">🌾 פחמימה</button>
+              <button type="button" data-role="fat" class="role-btn py-2 rounded-xl text-xs font-bold border transition">🥑 שומן בריא</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3">
+            <div>
+              <label for="swapFoodSelect" class="block text-xs font-bold text-slate-700 mb-1">2. בחר חלופה מוצעת:</label>
+              <select id="swapFoodSelect" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500"></select>
+            </div>
+
+            <div>
+              <label for="swapQtyInput" class="block text-xs font-bold text-slate-700 mb-1">
+                3. הכמות שאתה מציע (<span id="swapUnitLabel">גרם</span>):
+              </label>
+              <div class="flex gap-2">
+                <input id="swapQtyInput" type="number" step="any" min="0.5" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                <button id="checkSwapBtn" type="button" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition">
+                  בדוק התאמה
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="swapFeedbackBox" class="hidden rounded-2xl p-3.5 border space-y-2">
+            <div class="flex items-start gap-2.5">
+              <span id="swapFeedbackIcon" class="text-lg"></span>
+              <div class="flex-1">
+                <h4 id="swapFeedbackTitle" class="text-xs font-extrabold"></h4>
+                <p id="swapFeedbackMsg" class="text-xs mt-0.5 leading-relaxed"></p>
+              </div>
+            </div>
+
+            <div id="swapCorrectionBox" class="hidden pt-2 border-t border-black/10 flex items-center justify-between gap-2">
+              <span id="swapCorrectionText" class="text-xs font-bold"></span>
+              <button id="applyCorrectionBtn" type="button" class="bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-xs transition flex-shrink-0">
+                החל כמות מתוקנת
+              </button>
+            </div>
+
+            <div class="bg-white/70 rounded-xl p-2.5 text-[11px] text-slate-700 leading-relaxed">
+              <strong class="text-slate-900">💡 מה לומדים מזה:</strong>
+              <span id="swapLessonText"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center gap-2">
+          <button id="resetMealBtn" type="button" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition">
+            אפס למקור
+          </button>
+          <button id="saveSwapBtn" type="button" disabled class="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition shadow-sm">
+            שמור החלפה ליום זה
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+      נשמר בהצלחה
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const START_WEIGHT = 84.0;
+    const TARGET_CALORIES = 2000;
+    const TARGET_PROTEIN = 138;
+    const TARGET_WATER_GLASSES = 12;
+
+    const FOOD_DB = {
+      protein: [
+        { id: 'chicken', name: 'חזה עוף / הודו מבושל', unit: 'גרם', step: 10, kcalPerUnit: 1.65, protPerUnit: 0.31, gi: 'low', tip: 'חזה עוף הוא מקור חלבון רזה מאוד — כ-31 ג׳ חלבון ל-100 ג׳.' },
+        { id: 'salmon', name: 'דג סלמון אפוי', unit: 'גרם', step: 10, kcalPerUnit: 2.08, protPerUnit: 0.20, gi: 'low', tip: 'סלמון עשיר באומגה 3 אך מכיל יותר שומן וקצת פחות חלבון ל-100 ג׳ מעוף.' },
+        { id: 'tuna', name: 'טונה במים (מסוננת)', unit: 'גרם', step: 10, kcalPerUnit: 1.16, protPerUnit: 0.26, gi: 'low', tip: 'טונה במים כמעט נטולת שומן — מצוינת להשלמת חלבון בלי חריגה קלורית.' },
+        { id: 'eggs', name: 'ביצים שלמות (L)', unit: 'יחידות', step: 1, kcalPerUnit: 75, protPerUnit: 6.5, gi: 'low', tip: 'ביצה אחת נותנת ~6.5 ג׳ חלבון. להשלמת חלבון גבוה משלבים לרוב עם גבינה רזה.' },
+        { id: 'cottage', name: "קוטג' 5%", unit: 'כפות', step: 1, kcalPerUnit: 25, protPerUnit: 2.8, gi: 'low', tip: "קוטג' עשיר בקזאין — חלבון שמתעכל לאט ושומר על שובע ואיזון סוכר." },
+        { id: 'tofu', name: 'טופו קשה', unit: 'גרם', step: 10, kcalPerUnit: 1.44, protPerUnit: 0.16, gi: 'low', tip: 'טופו מכיל כחצי מכמות החלבון שיש בעוף ל-100 ג׳, לכן צריך כמות גדולה יותר.' },
+        { id: 'bulgarit', name: 'גבינה בולגרית / צפתית 5%', unit: 'גרם', step: 10, kcalPerUnit: 1.35, protPerUnit: 0.17, gi: 'low', tip: 'גבינות 5% נותנות ~17 ג׳ חלבון ל-100 ג׳ ואינן מקפיצות סוכר.' },
+        { id: 'yogurt_pro', name: 'יוגורט חלבון טבעי (גביע 20 ג׳)', unit: 'גביעים', step: 0.5, kcalPerUnit: 135, protPerUnit: 20, gi: 'low', tip: 'יוגורט חלבון ללא סוכר הוא דרך מהירה ומבוקרת להגיע ל-20 ג׳ חלבון.' }
+      ],
+      carb: [
+        { id: 'whole_bread', name: 'לחם מלא / כוסמין מלא', unit: 'פרוסות', step: 0.5, kcalPerUnit: 85, protPerUnit: 3.5, gi: 'low', tip: 'לחם מלא עשיר בסיבים שמאטים את ספיגת הסוכר בדם.' },
+        { id: 'lentils', name: 'עדשים / גרגירי חומוס מבושלים', unit: 'כפות', step: 1, kcalPerUnit: 28, protPerUnit: 2.1, gi: 'low', tip: 'קטניות הן הפחמימה הטובה ביותר ל-HbA1C — אינדקס גליקמי נמוך ותוספת חלבון.' },
+        { id: 'quinoa', name: 'קינואה מבושלת', unit: 'כפות', step: 1, kcalPerUnit: 24, protPerUnit: 0.9, gi: 'low', tip: 'קינואה מספקת פחמימה מורכבת עם סיבים ומתאימה מאוד למנה מדודה.' },
+        { id: 'sweet_potato', name: 'בטטה אפויה', unit: 'גרם', step: 10, kcalPerUnit: 0.90, protPerUnit: 0.02, gi: 'med', tip: 'בטטה עדיפה על תפוח אדמה לבן, במיוחד כשאוכלים אותה אחרי ירקות וחלבון.' },
+        { id: 'oats', name: 'שיבולת שועל (לפני בישול)', unit: 'כפות', step: 1, kcalPerUnit: 38, protPerUnit: 1.3, gi: 'low', tip: 'שיבולת שועל מכילה סיבי בטא-גלוקן שמסייעים ישירות להורדת סוכר.' },
+        { id: 'white_rice', name: 'אורז לבן מבושל', unit: 'כפות', step: 1, kcalPerUnit: 32, protPerUnit: 0.6, gi: 'high', tip: 'לאורז לבן אינדקס גליקמי גבוה — הוא מקפיץ סוכר מהר. אם אוכלים, להקטין כמות ולאכול אחרון בארוחה.' },
+        { id: 'white_bread', name: 'לחם לבן / פיתה רגילה', unit: 'פרוסות', step: 0.5, kcalPerUnit: 90, protPerUnit: 2.5, gi: 'high', tip: 'קמח לבן מתפרק מהר לסוכר ופוגע באיזון HbA1C. עדיף להחליף בלחם מלא או קטניות.' }
+      ],
+      fat: [
+        { id: 'olive_oil', name: 'שמן זית', unit: 'כפות', step: 0.5, kcalPerUnit: 120, protPerUnit: 0, gi: 'low', tip: 'שמן זית משפר רגישות לאינסולין, אבל צפוף קלורית (~120 קל׳ לכף) — חשוב למדוד.' },
+        { id: 'tahini', name: 'טחינה גולמית', unit: 'כפות', step: 0.5, kcalPerUnit: 105, protPerUnit: 3, gi: 'low', tip: 'טחינה גולמית נותנת שומן בריא, סידן ומעט חלבון — כף אחת שווה בערך לכף שמן זית.' },
+        { id: 'avocado', name: 'אבוקדו', unit: 'רבעים', step: 0.5, kcalPerUnit: 60, protPerUnit: 0.7, gi: 'low', tip: 'חצי אבוקדו (2 רבעים) שווה בערך לכף שמן זית ומוסיף סיבים תזונתיים.' },
+        { id: 'almonds', name: 'שקדים טבעיים', unit: 'יחידות', step: 1, kcalPerUnit: 7, protPerUnit: 0.25, gi: 'low', tip: '15 שקדים (~105 קל׳) הם מנת שומן מעולה שמרגיעה רעב בלי להקפיץ סוכר.' },
+        { id: 'walnuts', name: 'חצאי אגוזי מלך', unit: 'יחידות', step: 1, kcalPerUnit: 14, protPerUnit: 0.3, gi: 'low', tip: '6–8 חצאי אגוזי מלך מספקים אומגה 3 צמחית ושומן בריא.' }
+      ]
+    };
+
+    const CHECKLIST_ITEMS = [
+      { id: 'morning_water', category: 'בוקר ושקילה', title: 'כוס מים גדולה בבוקר', desc: 'פתיחת היום בהידרציה לפני הקפה', kcal: 0, protein: 0, editable: false },
+      {
+        id: 'breakfast', category: 'ארוחות ותזונה', title: 'ארוחת בוקר',
+        desc: "3 ביצים + 2 כפות קוטג' 5% + סלט גדול + כף שמן זית + פרוסת לחם מלא",
+        kcal: 500, protein: 32, editable: true,
+        targets: {
+          protein: { kcal: 275, prot: 25, label: "3 ביצים + 2 כפות קוטג'" },
+          carb:    { kcal: 85,  prot: 3.5, label: 'פרוסת לחם מלא' },
+          fat:     { kcal: 120, prot: 0,   label: 'כף שמן זית' }
+        }
+      },
+      {
+        id: 'snack_morning', category: 'ארוחות ותזונה', title: 'ביניים בוקר',
+        desc: 'תפוח/אגס + 15 שקדים או 6 חצאי אגוזי מלך',
+        kcal: 200, protein: 4, editable: true,
+        targets: {
+          protein: { kcal: 100, prot: 10, label: 'תוספת חלבון קלה' },
+          carb:    { kcal: 95,  prot: 0.5, label: 'תפוח / אגס' },
+          fat:     { kcal: 105, prot: 3.5, label: '15 שקדים' }
+        }
+      },
+      {
+        id: 'lunch', category: 'ארוחות ותזונה', title: 'ארוחת צהריים',
+        desc: "סדר אכילה: ירקות ← חלבון ← פחמימה | 200 ג' עוף/דג + 2 כוסות ירקות + חצי כוס עדשים/קינואה + כף טחינה",
+        kcal: 600, protein: 48, editable: true,
+        targets: {
+          protein: { kcal: 330, prot: 42, label: "200 ג' עוף/דג" },
+          carb:    { kcal: 140, prot: 6,  label: 'חצי כוס עדשים/קינואה' },
+          fat:     { kcal: 105, prot: 3,  label: 'כף טחינה' }
+        }
+      },
+      {
+        id: 'snack_workout', category: 'ארוחות ותזונה', title: 'ביניים לפני/אחרי אימון',
+        desc: "יוגורט חלבון טבעי ללא סוכר (20 ג') + כף צ'יה + חופן פירות יער",
+        kcal: 220, protein: 22, editable: true,
+        targets: {
+          protein: { kcal: 135, prot: 20, label: 'יוגורט חלבון 20 ג׳' },
+          carb:    { kcal: 45,  prot: 1,  label: 'חופן פירות יער' },
+          fat:     { kcal: 60,  prot: 2,  label: "כף צ'יה" }
+        }
+      },
+      {
+        id: 'dinner', category: 'ארוחות ותזונה', title: 'ארוחת ערב',
+        desc: "סלט גדול + טונה במים (או 150 ג' בולגרית 5%/טופו) + חצי אבוקדו + כף שמן זית + פרוסת לחם מלא",
+        kcal: 480, protein: 32, editable: true,
+        targets: {
+          protein: { kcal: 200, prot: 28, label: "טונה / 150 ג' בולגרית/טופו" },
+          carb:    { kcal: 85,  prot: 3.5, label: 'פרוסת לחם מלא' },
+          fat:     { kcal: 120, prot: 0,   label: 'חצי אבוקדו / כף שמן זית' }
+        }
+      },
+      { id: 'post_meal_walk', category: 'תנועה', title: 'הליכה 10–15 דקות אחרי ארוחה עיקרית', desc: 'מפחיתה קפיצת סוכר ותורמת לאיזון HbA1C', kcal: 0, protein: 0, editable: false }
+    ];
+
+    const CATEGORIES = ['בוקר ושקילה', 'ארוחות ותזונה', 'תנועה'];
+
+    let db = null, auth = null, currentUser = null, isCloudReady = false;
+    let appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    let selectedDateStr = getTodayDateStr();
+    let activeTab = 'today';
+
+    let dailyLogs = JSON.parse(localStorage.getItem('hba1c_dailyLogs') || '{}');
+    let weightLogs = JSON.parse(localStorage.getItem('hba1c_weightLogs') || '{}');
+    let weightChartInstance = null;
+
+    let editingMealId = null;
+    let selectedRole = 'protein';
+    let lastEvaluation = null;
+
+    function getTodayDateStr() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function shiftDate(dateStr, deltaDays) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      dt.setDate(dt.getDate() + deltaDays);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatHebrewDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
+    }
+
+    function formatShortDate(dateStr) {
+      const [, m, d] = dateStr.split('-').map(Number);
+      return `${d}/${m}`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2400);
+    }
+
+    function saveLocalFallback() {
+      localStorage.setItem('hba1c_dailyLogs', JSON.stringify(dailyLogs));
+      localStorage.setItem('hba1c_weightLogs', JSON.stringify(weightLogs));
+    }
+
+    async function initCloudStorage() {
+      const syncDot = document.getElementById('syncDot');
+      const syncText = document.getElementById('syncText');
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          syncDot.className = 'w-2 h-2 rounded-full bg-amber-300';
+          syncText.textContent = 'שמירה מקומית';
+          return;
+        }
+        const app = initializeApp(JSON.parse(__firebase_config));
+        auth = getAuth(app);
+        db = getFirestore(app);
+        const cred = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
+          ? await signInWithCustomToken(auth, __initial_auth_token)
+          : await signInAnonymously(auth);
+        currentUser = cred.user;
+        if (!currentUser) return;
+
+        isCloudReady = true;
+        syncDot.className = 'w-2 h-2 rounded-full bg-emerald-300';
+        syncText.textContent = 'מסונכרן';
+
+        onSnapshot(collection(db, 'artifacts', appId, 'users', currentUser.uid, 'dailyLogs'), (snap) => {
+          const next = {};
+          snap.forEach((d) => { next[d.id] = d.data(); });
+          dailyLogs = next;
+          saveLocalFallback();
+          renderTodayTab();
+        });
+
+        onSnapshot(collection(db, 'artifacts', appId, 'users', currentUser.uid, 'weightLogs'), (snap) => {
+          const next = {};
+          snap.forEach((d) => { next[d.id] = d.data(); });
+          weightLogs = next;
+          saveLocalFallback();
+          renderTodayTab();
+          renderWeightTab();
+        });
+      } catch (err) {
+        console.error('Cloud init error:', err);
+        syncDot.className = 'w-2 h-2 rounded-full bg-amber-300';
+        syncText.textContent = 'שמירה מקומית';
+      }
+    }
+
+    async function persistDailyLog(dateStr, data) {
+      dailyLogs[dateStr] = data;
+      saveLocalFallback();
+      renderTodayTab();
+      if (!isCloudReady || !currentUser || !db) return;
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'dailyLogs', dateStr), data, { merge: true });
+      } catch (err) { console.error(err); }
+    }
+
+    async function persistWeightLog(dateStr, weightVal) {
+      const entry = { date: dateStr, weight: Number(weightVal.toFixed(1)) };
+      weightLogs[dateStr] = entry;
+      saveLocalFallback();
+      renderTodayTab();
+      renderWeightTab();
+      showToast(`נשמרה שקילה: ${entry.weight} ק״ג`);
+      if (!isCloudReady || !currentUser || !db) return;
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'weightLogs', dateStr), entry);
+      } catch (err) { console.error(err); }
+    }
+
+    async function removeWeightLog(dateStr) {
+      delete weightLogs[dateStr];
+      saveLocalFallback();
+      renderTodayTab();
+      renderWeightTab();
+      showToast('השקילה נמחקה');
+      if (!isCloudReady || !currentUser || !db) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'weightLogs', dateStr));
+      } catch (err) { console.error(err); }
+    }
+
+    function roundToStep(val, step) {
+      return Math.max(step, Math.round(val / step) * step);
+    }
+
+    function openSwapModal(mealId) {
+      const meal = CHECKLIST_ITEMS.find((i) => i.id === mealId);
+      if (!meal || !meal.editable) return;
+
+      editingMealId = mealId;
+      selectedRole = 'protein';
+      lastEvaluation = null;
+
+      document.getElementById('swapModalTitle').textContent = `עריכת ${meal.title}`;
+      document.getElementById('swapOriginalDesc').textContent = meal.desc;
+      document.getElementById('swapOriginalMacros').textContent = `יעד: ${meal.kcal} קל' • ${meal.protein} ג' חלבון`;
+
+      const dayData = getDailyData(selectedDateStr);
+      const hasOverride = dayData.mealOverrides && dayData.mealOverrides[mealId];
+      document.getElementById('resetMealBtn').classList.toggle('hidden', !hasOverride);
+
+      document.getElementById('swapFeedbackBox').classList.add('hidden');
+      document.getElementById('saveSwapBtn').disabled = true;
+
+      renderRoleTabs();
+      populateFoodSelect();
+      document.getElementById('swapModal').classList.remove('hidden');
+    }
+
+    function closeSwapModal() {
+      document.getElementById('swapModal').classList.add('hidden');
+      editingMealId = null;
+    }
+
+    function renderRoleTabs() {
+      document.querySelectorAll('.role-btn').forEach((btn) => {
+        const active = btn.dataset.role === selectedRole;
+        btn.className = active
+          ? 'role-btn py-2 rounded-xl text-xs font-bold border border-brand-600 bg-brand-50 text-brand-800 transition'
+          : 'role-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
+      });
+    }
+
+    function populateFoodSelect() {
+      const select = document.getElementById('swapFoodSelect');
+      select.innerHTML = FOOD_DB[selectedRole].map((f) => `<option value="${f.id}">${f.name}</option>`).join('');
+      updateQtyDefaults();
+    }
+
+    function updateQtyDefaults() {
+      const food = getSelectedFood();
+      document.getElementById('swapUnitLabel').textContent = food.unit;
+      document.getElementById('swapQtyInput').value = food.unit === 'גרם' ? 150 : (food.unit === 'יחידות' ? 3 : 2);
+      document.getElementById('swapFeedbackBox').classList.add('hidden');
+      document.getElementById('saveSwapBtn').disabled = true;
+    }
+
+    function getSelectedFood() {
+      return FOOD_DB[selectedRole].find((f) => f.id === document.getElementById('swapFoodSelect').value);
+    }
+
+    function evaluateSwap() {
+      const meal = CHECKLIST_ITEMS.find((i) => i.id === editingMealId);
+      const target = meal.targets[selectedRole];
+      const food = getSelectedFood();
+      const qty = parseFloat(document.getElementById('swapQtyInput').value);
+
+      if (isNaN(qty) || qty <= 0) return showToast('אנא הזן כמות תקינה');
+
+      const proposedKcal = Math.round(qty * food.kcalPerUnit);
+      const proposedProt = Math.round(qty * food.protPerUnit);
+
+      let idealQty = selectedRole === 'protein' && food.protPerUnit > 0
+        ? roundToStep(target.prot / food.protPerUnit, food.step)
+        : roundToStep(target.kcal / food.kcalPerUnit, food.step);
+
+      const kcalDiff = proposedKcal - target.kcal;
+      const protDiff = proposedProt - target.prot;
+
+      const box = document.getElementById('swapFeedbackBox');
+      const icon = document.getElementById('swapFeedbackIcon');
+      const title = document.getElementById('swapFeedbackTitle');
+      const msg = document.getElementById('swapFeedbackMsg');
+      const corrBox = document.getElementById('swapCorrectionBox');
+      const corrText = document.getElementById('swapCorrectionText');
+      const lesson = document.getElementById('swapLessonText');
+
+      box.classList.remove('hidden');
+      corrBox.classList.add('hidden');
+
+      let status = 'approved';
+
+      if (food.gi === 'high') {
+        status = 'warning_gi';
+        idealQty = roundToStep(idealQty * 0.75, food.step);
+        box.className = 'rounded-2xl p-3.5 border border-rose-200 bg-rose-50 space-y-2';
+        icon.textContent = '🔴';
+        title.className = 'text-xs font-extrabold text-rose-900';
+        title.textContent = 'פחות מומלץ לאיזון HbA1C';
+        msg.className = 'text-xs mt-0.5 leading-relaxed text-rose-800';
+        msg.textContent = `${qty} ${food.unit} ${food.name} (${proposedKcal} קל') עלולים לגרום לקפיצת סוכר מהירה. אם בכל זאת בוחרים בזה — עדיף לצמצם ל-${idealQty} ${food.unit} ולאכול אחרי הירקות והחלבון.`;
+        corrBox.classList.remove('hidden');
+        corrText.textContent = `כמות מתונה יותר: ${idealQty} ${food.unit}`;
+      } else if (selectedRole === 'protein' && Math.abs(protDiff) > 6) {
+        status = 'needs_adjust';
+        box.className = 'rounded-2xl p-3.5 border border-amber-200 bg-amber-50 space-y-2';
+        icon.textContent = '⚠️';
+        title.className = 'text-xs font-extrabold text-amber-900';
+        title.textContent = protDiff < 0 ? 'חסר חלבון בהחלפה זו' : 'עודף חלבון/קלוריות בהחלפה';
+        msg.className = 'text-xs mt-0.5 leading-relaxed text-amber-900/90';
+        msg.textContent = `הצעת ${qty} ${food.unit} (${proposedProt} ג' חלבון, ${proposedKcal} קל') במקום יעד של ~${target.prot} ג' חלבון.`;
+        corrBox.classList.remove('hidden');
+        corrText.textContent = `הכמות המומלצת להשוואה: ${idealQty} ${food.unit}`;
+      } else if (selectedRole !== 'protein' && Math.abs(kcalDiff) > 45) {
+        status = 'needs_adjust';
+        box.className = 'rounded-2xl p-3.5 border border-amber-200 bg-amber-50 space-y-2';
+        icon.textContent = '⚠️';
+        title.className = 'text-xs font-extrabold text-amber-900';
+        title.textContent = kcalDiff > 0 ? 'הכמות גבוהה מהיעד הקלורי' : 'הכמות נמוכה מהיעד הקלורי';
+        msg.className = 'text-xs mt-0.5 leading-relaxed text-amber-900/90';
+        msg.textContent = `הצעת ${qty} ${food.unit} (${proposedKcal} קל') במקום יעד של ~${target.kcal} קל'.`;
+        corrBox.classList.remove('hidden');
+        corrText.textContent = `הכמות המדויקת ליעד: ${idealQty} ${food.unit}`;
+      } else {
+        box.className = 'rounded-2xl p-3.5 border border-emerald-200 bg-emerald-50 space-y-2';
+        icon.textContent = '✅';
+        title.className = 'text-xs font-extrabold text-emerald-900';
+        title.textContent = 'החלפה מאושרת ומתאימה לתוכנית!';
+        msg.className = 'text-xs mt-0.5 leading-relaxed text-emerald-800';
+        msg.textContent = `${qty} ${food.unit} ${food.name} (${proposedKcal} קל' • ${proposedProt} ג' חלבון) משתלבים מצוין ביעד של ${meal.title}.`;
+      }
+
+      lesson.textContent = food.tip;
+
+      lastEvaluation = {
+        status,
+        idealQty,
+        swapSummary: `הוחלף (${target.label}) ← ${qty} ${food.unit} ${food.name}`,
+        newKcal: Math.max(0, meal.kcal - target.kcal + proposedKcal),
+        newProtein: Math.max(0, meal.protein - target.prot + proposedProt)
+      };
+
+      document.getElementById('saveSwapBtn').disabled = false;
+    }
+
+    function getDailyData(dateStr) {
+      return dailyLogs[dateStr] || { completedIds: [], waterGlasses: 0, mealOverrides: {} };
+    }
+
+    function renderTodayTab() {
+      const todayStr = getTodayDateStr();
+      document.getElementById('currentDateLabel').textContent = formatHebrewDate(selectedDateStr);
+      document.getElementById('jumpTodayBtn').classList.toggle('hidden', selectedDateStr === todayStr);
+
+      const data = getDailyData(selectedDateStr);
+      const completedSet = new Set(data.completedIds || []);
+      const overrides = data.mealOverrides || {};
+
+      let cal = 0, prot = 0;
+      CHECKLIST_ITEMS.forEach((item) => {
+        if (completedSet.has(item.id)) {
+          const ov = overrides[item.id];
+          cal += ov ? ov.kcal : item.kcal;
+          prot += ov ? ov.protein : item.protein;
+        }
+      });
+
+      document.getElementById('tasksCounterBadge').textContent = `${completedSet.size} / ${CHECKLIST_ITEMS.length} הושלמו`;
+      document.getElementById('calLogged').textContent = cal.toLocaleString('he-IL');
+      document.getElementById('protLogged').textContent = prot;
+      document.getElementById('calProgressBar').style.width = `${Math.min(100, Math.round((cal / TARGET_CALORIES) * 100))}%`;
+      document.getElementById('protProgressBar').style.width = `${Math.min(100, Math.round((prot / TARGET_PROTEIN) * 100))}%`;
+
+      const existingWeight = weightLogs[selectedDateStr];
+      document.getElementById('quickWeighInCard').classList.toggle('hidden', !!existingWeight);
+      document.getElementById('loggedWeightBanner').classList.toggle('hidden', !existingWeight);
+      if (existingWeight) document.getElementById('loggedWeightValue').textContent = existingWeight.weight.toFixed(1);
+
+      const container = document.getElementById('checklistContainer');
+      container.innerHTML = '';
+
+      CATEGORIES.forEach((cat) => {
+        const items = CHECKLIST_ITEMS.filter((i) => i.category === cat);
+        const section = document.createElement('div');
+        section.className = 'space-y-2';
+
+        const heading = document.createElement('h3');
+        heading.className = 'text-xs font-bold text-slate-500 px-1 tracking-wide';
+        heading.textContent = cat;
+        section.appendChild(heading);
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl shadow-sm border border-slate-100 divide-y divide-slate-100 overflow-hidden';
+
+        items.forEach((item) => {
+          const isChecked = completedSet.has(item.id);
+          const ov = overrides[item.id];
+          const displayKcal = ov ? ov.kcal : item.kcal;
+          const displayProt = ov ? ov.protein : item.protein;
+
+          const row = document.createElement('div');
+          row.className = `p-3.5 flex items-start gap-3 transition ${isChecked ? 'bg-brand-50/40' : 'bg-white'}`;
+
+          row.innerHTML = `
+            <button type="button" data-toggle="${item.id}" class="mt-0.5 w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center border-2 transition ${
+              isChecked ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-300 bg-white'
+            }">
+              ${isChecked ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+            </button>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <span data-toggle="${item.id}" class="cursor-pointer text-sm font-bold ${isChecked ? 'line-through text-slate-400' : 'text-slate-800'}">${item.title}</span>
+                ${
+                  displayKcal > 0
+                    ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${
+                        isChecked ? 'bg-slate-100 text-slate-400' : 'bg-brand-50 text-brand-700'
+                      }">${displayKcal} קל' • ${displayProt}ג' חלבון</span>`
+                    : ''
+                }
+              </div>
+              <p class="text-xs mt-1 leading-relaxed ${isChecked ? 'text-slate-400' : 'text-slate-500'}">${item.desc}</p>
+              ${
+                ov
+                  ? `<div class="mt-1.5 inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold px-2 py-0.5 rounded-lg">🔄 ${ov.note}</div>`
+                  : ''
+              }
+              ${
+                item.editable
+                  ? `<div class="mt-2">
+                      <button type="button" data-edit="${item.id}" class="text-[11px] font-bold text-brand-700 hover:text-brand-800 bg-brand-50/70 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition">
+                        ✏️ ערוך / החלף רכיב
+                      </button>
+                    </div>`
+                  : ''
+              }
+            </div>
+          `;
+
+          row.querySelectorAll(`[data-toggle="${item.id}"]`).forEach((el) => {
+            el.addEventListener('click', () => {
+              const updatedSet = new Set(data.completedIds || []);
+              updatedSet.has(item.id) ? updatedSet.delete(item.id) : updatedSet.add(item.id);
+              persistDailyLog(selectedDateStr, {
+                completedIds: Array.from(updatedSet),
+                waterGlasses: data.waterGlasses || 0,
+                mealOverrides: overrides
+              });
+            });
+          });
+
+          const editBtn = row.querySelector(`[data-edit="${item.id}"]`);
+          if (editBtn) editBtn.addEventListener('click', () => openSwapModal(item.id));
+
+          card.appendChild(row);
+        });
+
+        section.appendChild(card);
+        container.appendChild(section);
+      });
+
+      const glasses = data.waterGlasses || 0;
+      const liters = (glasses * 0.25).toFixed(2).replace(/\.00$/, '.0');
+      document.getElementById('waterLitersLabel').textContent = `${liters} ליטר`;
+      document.getElementById('waterGlassesLabel').textContent = `${glasses} / ${TARGET_WATER_GLASSES} כוסות`;
+      document.getElementById('waterProgressBar').style.width = `${Math.min(100, Math.round((glasses / TARGET_WATER_GLASSES) * 100))}%`;
+    }
+
+    function getSortedWeights() {
+      return Object.values(weightLogs).sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function computeRollingAverage(sortedEntries, index, windowSize = 7) {
+      const slice = sortedEntries.slice(Math.max(0, index - windowSize + 1), index + 1);
+      return Number((slice.reduce((acc, item) => acc + item.weight, 0) / slice.length).toFixed(2));
+    }
+
+    function renderWeightTab() {
+      const sorted = getSortedWeights();
+      document.getElementById('weightCountLabel').textContent = `${sorted.length} רשומות`;
+
+      const metricLatest = document.getElementById('metricLatest');
+      const metricAvg7 = document.getElementById('metricAvg7');
+      const metricChange = document.getElementById('metricChange');
+
+      if (sorted.length === 0) {
+        metricLatest.textContent = metricAvg7.textContent = metricChange.textContent = '--';
+      } else {
+        const latest = sorted[sorted.length - 1].weight;
+        const last7 = sorted.slice(-7);
+        const avg7 = last7.reduce((s, x) => s + x.weight, 0) / last7.length;
+        const diff = latest - START_WEIGHT;
+        metricLatest.textContent = latest.toFixed(1);
+        metricAvg7.textContent = avg7.toFixed(1);
+        metricChange.textContent = `${diff > 0 ? '+' : ''}${diff.toFixed(1)}`;
+        metricChange.className = `text-lg font-extrabold mt-1 ${diff <= 0 ? 'text-emerald-600' : 'text-amber-600'}`;
+      }
+
+      const trendCard = document.getElementById('trendStatusCard');
+      const trendIcon = document.getElementById('trendStatusIcon');
+      const trendTitle = document.getElementById('trendStatusTitle');
+      const trendDesc = document.getElementById('trendStatusDesc');
+
+      if (sorted.length < 2) {
+        trendCard.className = 'bg-brand-50 border border-brand-200 rounded-2xl p-3.5 flex items-start gap-3';
+        trendIcon.textContent = '📊';
+        trendTitle.textContent = 'מתחילים לעקוב';
+        trendDesc.textContent = 'הזן שקילה יומית בכל בוקר כדי לחשב את הממוצע השבועי ולזהות מגמת ירידה אמיתית.';
+      } else if (sorted.length < 8) {
+        const latestAvg = sorted.reduce((s, x) => s + x.weight, 0) / sorted.length;
+        const delta = latestAvg - sorted[0].weight;
+        trendIcon.textContent = '🌱';
+        trendTitle.textContent = 'שבוע ראשון בתהליך';
+        trendDesc.textContent = `הממוצע עד כה עומד על ${latestAvg.toFixed(1)} ק״ג (${delta <= 0 ? 'ירידה' : 'עלייה'} של ${Math.abs(delta).toFixed(1)} ק״ג מהשקילה הראשונה).`;
+      } else {
+        const avgLast = sorted.slice(-7).reduce((s, x) => s + x.weight, 0) / 7;
+        const avgPrev = sorted.slice(-14, -7).reduce((s, x) => s + x.weight, 0) / Math.min(7, sorted.slice(-14, -7).length);
+        const weeklyDiff = avgLast - avgPrev;
+        if (weeklyDiff <= -0.2) {
+          trendCard.className = 'bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-start gap-3';
+          trendIcon.textContent = '📉';
+          trendTitle.textContent = 'מגמת ירידה מצוינת!';
+          trendDesc.textContent = `הממוצע השבועי ירד ב-${Math.abs(weeklyDiff).toFixed(2)} ק״ג לעומת השבוע הקודם.`;
+        } else if (weeklyDiff <= 0.15) {
+          trendCard.className = 'bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-start gap-3';
+          trendIcon.textContent = '⚖️';
+          trendTitle.textContent = 'יציבות בממוצע השבועי';
+          trendDesc.textContent = 'הממוצע השבועי דומה לשבוע הקודם. אם נמשך שבועיים — שקול להוריד את פרוסת הלחם בערב.';
+        } else {
+          trendCard.className = 'bg-orange-50 border border-orange-200 rounded-2xl p-3.5 flex items-start gap-3';
+          trendIcon.textContent = '🔍';
+          trendTitle.textContent = 'עלייה קלה בממוצע השבועי';
+          trendDesc.textContent = `עלייה של ${weeklyDiff.toFixed(2)} ק״ג בממוצע. בדוק עקביות בשמן/אגוזים, שתייה ושינה.`;
+        }
+      }
+
+      renderWeightChart(sorted);
+
+      const listEl = document.getElementById('weightHistoryList');
+      listEl.innerHTML = sorted.length === 0 ? '<p class="text-xs text-slate-400 text-center py-4">עדיין לא נרשמו שקילות.</p>' : '';
+      [...sorted].reverse().forEach((entry) => {
+        const row = document.createElement('div');
+        row.className = 'py-2.5 flex items-center justify-between';
+        row.innerHTML = `
+          <div>
+            <p class="text-sm font-bold text-slate-800">${entry.weight.toFixed(1)} ק״ג</p>
+            <p class="text-xs text-slate-400">${formatHebrewDate(entry.date)}</p>
+          </div>
+          <button class="text-xs font-medium text-rose-500 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl transition">מחק</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => removeWeightLog(entry.date));
+        listEl.appendChild(row);
+      });
+    }
+
+    function renderWeightChart(sorted) {
+      const ctx = document.getElementById('weightChart').getContext('2d');
+      if (weightChartInstance) weightChartInstance.destroy();
+      weightChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: sorted.length ? sorted.map((e) => formatShortDate(e.date)) : ['התחלה'],
+          datasets: [
+            {
+              label: 'שקילה יומית',
+              data: sorted.length ? sorted.map((e) => e.weight) : [START_WEIGHT],
+              borderColor: '#94a3b8', borderWidth: 1.5, borderDash: [4, 4], pointRadius: 3.5, tension: 0.2
+            },
+            {
+              label: 'ממוצע 7 ימים',
+              data: sorted.length ? sorted.map((_, idx) => computeRollingAverage(sorted, idx, 7)) : [START_WEIGHT],
+              borderColor: '#0d9488', backgroundColor: 'rgba(13, 148, 136, 0.12)', borderWidth: 3, pointRadius: 3, fill: true, tension: 0.35
+            }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', rtl: true, labels: { font: { family: 'Heebo', size: 11 }, boxWidth: 12, usePointStyle: true } } },
+          scales: { x: { grid: { display: false }, ticks: { font: { family: 'Heebo', size: 10 } } }, y: { grid: { color: '#f1f5f9' }, ticks: { font: { family: 'Heebo', size: 10 } } } }
+        }
+      });
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      ['today', 'weight', 'plan'].forEach((t) => document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName));
+      document.getElementById('dateNavBar').classList.toggle('hidden', tabName !== 'today');
+      document.getElementById('headerTitle').textContent = { today: 'המעקב היומי שלי', weight: 'שקילה וממוצע שבועי', plan: 'התוכנית וכללי הזהב' }[tabName];
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.className = btn.dataset.tab === tabName
+          ? 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-brand-700 bg-brand-50 font-bold transition'
+          : 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-500 hover:bg-slate-50 font-medium transition';
+      });
+      if (tabName === 'weight') renderWeightTab();
+    }
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.getElementById('prevDayBtn').addEventListener('click', () => { selectedDateStr = shiftDate(selectedDateStr, -1); renderTodayTab(); });
+    document.getElementById('nextDayBtn').addEventListener('click', () => { selectedDateStr = shiftDate(selectedDateStr, 1); renderTodayTab(); });
+    document.getElementById('jumpTodayBtn').addEventListener('click', () => { selectedDateStr = getTodayDateStr(); renderTodayTab(); });
+
+    document.getElementById('quickWeightSaveBtn').addEventListener('click', () => {
+      const input = document.getElementById('quickWeightInput');
+      const val = parseFloat(input.value);
+      if (isNaN(val) || val < 40 || val > 200) return showToast('אנא הזן משקל תקין');
+      persistWeightLog(selectedDateStr, val);
+      input.value = '';
+    });
+
+    document.getElementById('editLoggedWeightBtn').addEventListener('click', () => {
+      document.getElementById('quickWeighInCard').classList.remove('hidden');
+      document.getElementById('loggedWeightBanner').classList.add('hidden');
+      const input = document.getElementById('quickWeightInput');
+      input.value = weightLogs[selectedDateStr]?.weight || '';
+      input.focus();
+    });
+
+    document.getElementById('waterPlusBtn').addEventListener('click', () => {
+      const d = getDailyData(selectedDateStr);
+      persistDailyLog(selectedDateStr, { ...d, waterGlasses: Math.min(20, (d.waterGlasses || 0) + 1) });
+    });
+
+    document.getElementById('waterMinusBtn').addEventListener('click', () => {
+      const d = getDailyData(selectedDateStr);
+      persistDailyLog(selectedDateStr, { ...d, waterGlasses: Math.max(0, (d.waterGlasses || 0) - 1) });
+    });
+
+    document.getElementById('saveWeightBtn').addEventListener('click', () => {
+      const dateVal = document.getElementById('weightDateInput').value || getTodayDateStr();
+      const val = parseFloat(document.getElementById('weightValueInput').value);
+      if (isNaN(val) || val < 40 || val > 200) return showToast('אנא הזן משקל תקין');
+      persistWeightLog(dateVal, val);
+      document.getElementById('weightValueInput').value = '';
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const sorted = getSortedWeights();
+      if (!sorted.length) return showToast('אין עדיין שקילות לייצוא');
+      const rows = sorted.map((e, idx) => [e.date, e.weight.toFixed(1), computeRollingAverage(sorted, idx, 7).toFixed(2)].join(','));
+      const blob = new Blob(['\uFEFF' + ['תאריך,משקל (ק"ג),ממוצע 7 ימים', ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `hba1c_weight_log_${getTodayDateStr()}.csv`; a.click();
+      URL.revokeObjectURL(url);
+      showToast('קובץ ה-CSV הורד בהצלחה');
+    });
+
+    document.getElementById('closeSwapModalBtn').addEventListener('click', closeSwapModal);
+    document.querySelectorAll('.role-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedRole = btn.dataset.role;
+        renderRoleTabs();
+        populateFoodSelect();
+      });
+    });
+    document.getElementById('swapFoodSelect').addEventListener('change', updateQtyDefaults);
+    document.getElementById('checkSwapBtn').addEventListener('click', evaluateSwap);
+
+    document.getElementById('applyCorrectionBtn').addEventListener('click', () => {
+      if (!lastEvaluation) return;
+      document.getElementById('swapQtyInput').value = lastEvaluation.idealQty;
+      evaluateSwap();
+    });
+
+    document.getElementById('saveSwapBtn').addEventListener('click', () => {
+      if (!editingMealId || !lastEvaluation) return;
+      const d = getDailyData(selectedDateStr);
+      const overrides = { ...(d.mealOverrides || {}) };
+      overrides[editingMealId] = {
+        note: lastEvaluation.swapSummary,
+        kcal: lastEvaluation.newKcal,
+        protein: lastEvaluation.newProtein
+      };
+      persistDailyLog(selectedDateStr, { ...d, mealOverrides: overrides });
+      closeSwapModal();
+      showToast('ההחלפה נשמרה לארוחה זו');
+    });
+
+    document.getElementById('resetMealBtn').addEventListener('click', () => {
+      if (!editingMealId) return;
+      const d = getDailyData(selectedDateStr);
+      const overrides = { ...(d.mealOverrides || {}) };
+      delete overrides[editingMealId];
+      persistDailyLog(selectedDateStr, { ...d, mealOverrides: overrides });
+      closeSwapModal();
+      showToast('הארוחה אופסה לתפריט המקורי');
+    });
+
+    document.getElementById('weightDateInput').value = getTodayDateStr();
+    renderTodayTab();
+    renderWeightTab();
+    initCloudStorage();
+  </script>
+</body>
+</html>
