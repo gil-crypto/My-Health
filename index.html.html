@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>מעקב יומי — HbA1C ומשקל</title>
+
+  <!-- iOS Home Screen PWA Support -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="מעקב סוכר" />
+  <meta name="theme-color" content="#0f766e" />
+
+  <!-- Google Fonts: Heebo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Heebo', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              200: '#99f6e4',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Dynamic accessible base font size controlled by א- / א / א+ */
+    html { font-size: 18px; }
+    html.font-sm { font-size: 16px; }
+    html.font-md { font-size: 18px; }
+    html.font-lg { font-size: 20px; }
+    html.font-xl { font-size: 22px; }
+
+    body {
+      font-family: 'Heebo', sans-serif;
+      background-color: #e2e8f0;
+      -webkit-tap-highlight-color: transparent;
+      line-height: 1.5;
+    }
+
+    .progress-fill {
+      transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 9999px; }
+  </style>
+</head>
+<body class="text-slate-900 antialiased selection:bg-brand-100 selection:text-brand-900">
+
+  <!-- Mobile App Container -->
+  <div id="app" class="max-w-lg mx-auto min-h-screen bg-slate-50 shadow-2xl relative flex flex-col pb-24">
+
+    <!-- Top App Header -->
+    <header class="bg-gradient-to-l from-brand-800 to-emerald-700 text-white px-4 pt-5 pb-4 rounded-b-3xl shadow-md sticky top-0 z-30">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <p class="text-sm font-medium text-brand-100">תוכנית אישית • 2,000 קק״ל</p>
+          <h1 id="headerTitle" class="text-2xl font-extrabold mt-0.5 leading-tight">המעקב היומי שלי</h1>
+        </div>
+
+        <!-- Font Size Controls -->
+        <div class="flex flex-col items-end gap-1.5">
+          <div class="flex items-center bg-white/20 backdrop-blur-sm rounded-xl p-1 gap-1" role="group" aria-label="שינוי גודל גופן">
+            <button id="fontDecBtn" type="button" class="px-2.5 py-1 rounded-lg hover:bg-white/25 active:scale-95 text-sm font-extrabold transition" title="הקטן כתב">א-</button>
+            <button id="fontResetBtn" type="button" class="px-2.5 py-1 rounded-lg hover:bg-white/25 active:scale-95 text-base font-extrabold transition" title="גודל רגיל">א</button>
+            <button id="fontIncBtn" type="button" class="px-2.5 py-1 rounded-lg hover:bg-white/25 active:scale-95 text-lg font-extrabold transition" title="הגדל כתב">א+</button>
+          </div>
+          <span id="todayDateDisplay" class="text-xs font-semibold text-brand-100"></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 px-4 pt-4 space-y-5">
+
+      <!-- ==================== TAB 1: היום (DAILY ROUTINE) ==================== -->
+      <section id="tab-today" class="space-y-5">
+
+        <!-- 20:00 Evening Alert Banner (Auto-visible 20:00-23:59) -->
+        <div id="eveningBanner" class="hidden bg-gradient-to-l from-indigo-900 to-slate-900 text-white rounded-3xl p-5 shadow-lg border-2 border-indigo-400">
+          <div class="flex items-start gap-3">
+            <span class="text-3xl">🌙</span>
+            <div class="flex-1">
+              <h2 class="text-xl font-extrabold text-amber-300">השעה 20:00 — סיימת לאכול להיום!</h2>
+              <p class="text-base text-indigo-100 mt-1 leading-relaxed">
+                מעכשיו מותר רק לשתות (מים או תה ללא סוכר).
+              </p>
+              <p class="text-base font-bold text-emerald-300 mt-2">
+                💊 תזכורת: לקחת את הכדור הלילי שלך!
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Smart Remaining Budget Calculator (מחשבון יתרה יומית) -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border-2 border-brand-200 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xl font-extrabold text-slate-900">🧮 מחשבון יתרה יומית</h2>
+            <span class="text-sm font-bold bg-brand-100 text-brand-900 px-3 py-1 rounded-full">יעד: 2,000 קק״ל</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <!-- Calories Box -->
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200">
+              <p class="text-sm font-bold text-slate-600">קלוריות (נאכלו / נותרו)</p>
+              <p class="text-xl font-extrabold text-slate-900 mt-1">
+                <span id="calConsumed">0</span>
+                <span class="text-sm font-normal text-slate-400">/</span>
+                <span id="calRemaining" class="text-brand-700">2,000</span>
+              </p>
+              <p class="text-xs font-semibold text-slate-500 mt-0.5">קק״ל נותרו להיום</p>
+              <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mt-2">
+                <div id="calProgressBar" class="progress-fill h-full bg-brand-600 rounded-full" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- Protein Box -->
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200">
+              <p class="text-sm font-bold text-slate-600">חלבון (ג׳)</p>
+              <p class="text-xl font-extrabold text-slate-900 mt-1">
+                <span id="protConsumed">0</span>
+                <span class="text-sm font-normal text-slate-400">/</span>
+                <span id="protRemaining" class="text-emerald-700">138</span>
+              </p>
+              <p class="text-xs font-semibold text-slate-500 mt-0.5">גרם נותרו להיום</p>
+              <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mt-2">
+                <div id="protProgressBar" class="progress-fill h-full bg-emerald-600 rounded-full" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Skipped Meals Freed-Up Budget Box -->
+          <div id="skippedInfoBox" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-4">
+            <div class="flex items-start gap-2.5">
+              <span class="text-2xl">⏭️</span>
+              <div>
+                <h3 class="text-base font-extrabold text-amber-950">דילגת על ארוחות — התקציב שלך גדל!</h3>
+                <p id="skippedInfoText" class="text-sm font-semibold text-amber-900 mt-1 leading-relaxed"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prominent Dining Out Camera AI Button -->
+        <button
+          id="openDiningOutAiBtn"
+          type="button"
+          class="w-full bg-gradient-to-l from-brand-700 to-emerald-600 hover:from-brand-800 hover:to-emerald-700 active:scale-[0.99] text-white font-extrabold text-lg py-4 px-5 rounded-2xl shadow-md flex items-center justify-center gap-3 transition"
+        >
+          <span class="text-2xl">📷</span>
+          <span>צלם מנה מחוץ לבית (בדיקת AI)</span>
+        </button>
+
+        <!-- Quick Morning Weigh-In Card -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-2xl">⚖️</span>
+              <h2 class="text-lg font-extrabold text-slate-900">שקילת בוקר מהירה</h2>
+            </div>
+            <span id="quickWeightStatus" class="text-xs font-bold text-slate-500"></span>
+          </div>
+          <div class="flex gap-2.5">
+            <input
+              id="quickWeightInput"
+              type="number"
+              step="0.1"
+              min="40"
+              max="200"
+              placeholder="84.0"
+              class="flex-1 bg-slate-50 border-2 border-slate-200 rounded-2xl px-4 py-3 text-lg font-extrabold text-slate-900 focus:outline-none focus:border-brand-600"
+            />
+            <button
+              id="quickWeightSaveBtn"
+              type="button"
+              class="bg-brand-700 hover:bg-brand-800 active:scale-95 text-white font-extrabold text-base px-6 py-3 rounded-2xl shadow-sm transition"
+            >
+              שמור
+            </button>
+          </div>
+        </div>
+
+        <!-- Daily Meals List -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-xl font-extrabold text-slate-900">🍽️ ארוחות היום</h2>
+            <span class="text-xs font-bold text-brand-800 bg-brand-100 px-2.5 py-1 rounded-full">ירקות ← חלבון ← פחמימה</span>
+          </div>
+          <div id="mealsContainer" class="space-y-4">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Post-Meal Walk Card -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200">
+          <button
+            id="walkToggleBtn"
+            type="button"
+            class="w-full flex items-center justify-between gap-3 text-right transition active:scale-[0.99]"
+          >
+            <div class="flex items-center gap-3">
+              <span class="text-3xl">🚶‍♂️</span>
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-900">הליכה של 10–15 דקות אחרי ארוחה עיקרית</h3>
+                <p class="text-sm text-slate-600">מפחיתה קפיצת סוכר ותורמת לאיזון HbA1C</p>
+              </div>
+            </div>
+            <span id="walkCheckCircle" class="w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center border-2 transition"></span>
+          </button>
+        </div>
+
+        <!-- Water Tracker Card -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">💧</span>
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-900">מעקב שתייה</h3>
+                <p class="text-sm text-slate-600">יעד: 3 ליטר (12 כוסות)</p>
+              </div>
+            </div>
+            <div class="text-left">
+              <span id="waterLitersLabel" class="text-xl font-extrabold text-sky-700">0.0 ליטר</span>
+              <p id="waterGlassesLabel" class="text-sm font-semibold text-slate-500">0 / 12 כוסות</p>
+            </div>
+          </div>
+
+          <div class="w-full h-4 bg-sky-50 rounded-full overflow-hidden border border-sky-200">
+            <div id="waterProgressBar" class="progress-fill h-full bg-gradient-to-l from-sky-600 to-cyan-500 rounded-full" style="width: 0%"></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <button
+              id="waterMinusBtn"
+              type="button"
+              class="py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 font-extrabold text-lg transition"
+            >
+              − כוס
+            </button>
+            <button
+              id="waterPlusBtn"
+              type="button"
+              class="py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-extrabold text-lg shadow-sm transition"
+            >
+              + כוס (250 מ״ל)
+            </button>
+          </div>
+        </div>
+
+        <!-- Nightly Pill & 20:00 Reminder Card -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3.5">
+          <div class="flex items-center gap-2.5">
+            <span class="text-2xl">💊</span>
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">כדור לילי והתראת 20:00</h2>
+              <p class="text-sm text-slate-600">עצירת אכילה ב-20:00 + תזכורת לכדור</p>
+            </div>
+          </div>
+
+          <button
+            id="pillToggleBtn"
+            type="button"
+            class="w-full py-3.5 px-4 rounded-2xl font-extrabold text-lg flex items-center justify-center gap-2.5 border-2 transition active:scale-[0.99]"
+          ></button>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              id="testEveningAlertBtn"
+              type="button"
+              class="py-3 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-sm border border-indigo-200 transition active:scale-95"
+            >
+              🔔 בדוק תזכורת עכשיו
+            </button>
+            <button
+              id="downloadIcsBtn"
+              type="button"
+              class="py-3 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm border border-slate-300 transition active:scale-95"
+            >
+              📅 הוסף תזכורת קבועה ליומן (20:00)
+            </button>
+          </div>
+        </div>
+
+        <!-- Reset Day Button -->
+        <div class="pt-2 pb-4">
+          <button
+            id="openResetModalBtn"
+            type="button"
+            class="w-full py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 active:scale-[0.99] text-slate-800 font-extrabold text-base transition"
+          >
+            🔄 התחל יום חדש (איפוס ארוחות, מים וכדור)
+          </button>
+        </div>
+
+      </section>
+
+      <!-- ==================== TAB 2: שקילה ומעקב (WEIGHT) ==================== -->
+      <section id="tab-weight" class="hidden space-y-5">
+
+        <!-- Log Weight Card -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-4">
+          <h2 class="text-xl font-extrabold text-slate-900">⚖️ רישום שקילה</h2>
+          <p class="text-sm text-slate-600">מומלץ להישקל בבוקר, אחרי שירותים ולפני אוכל ושתייה.</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="weightDateInput" class="block text-sm font-bold text-slate-700 mb-1">תאריך</label>
+              <input
+                id="weightDateInput"
+                type="date"
+                class="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl px-4 py-3 text-base font-semibold text-slate-900 focus:outline-none focus:border-brand-600"
+              />
+            </div>
+            <div>
+              <label for="weightValueInput" class="block text-sm font-bold text-slate-700 mb-1">משקל (ק״ג)</label>
+              <input
+                id="weightValueInput"
+                type="number"
+                step="0.1"
+                min="40"
+                max="200"
+                placeholder="84.0"
+                class="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl px-4 py-3 text-base font-bold text-slate-900 focus:outline-none focus:border-brand-600"
+              />
+            </div>
+          </div>
+
+          <button
+            id="saveWeightBtn"
+            type="button"
+            class="w-full bg-brand-700 hover:bg-brand-800 active:scale-[0.99] text-white font-extrabold text-lg py-3.5 rounded-2xl shadow-sm transition"
+          >
+            שמור שקילה
+          </button>
+        </div>
+
+        <!-- Key Metrics Grid -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 text-center">
+            <p class="text-xs font-bold text-slate-600">משקל נוכחי</p>
+            <p id="metricLatest" class="text-xl font-extrabold text-slate-900 mt-1">--</p>
+            <p class="text-xs text-slate-500">ק״ג</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 text-center">
+            <p class="text-xs font-bold text-slate-600">ממוצע 7 ימים</p>
+            <p id="metricAvg7" class="text-xl font-extrabold text-brand-700 mt-1">--</p>
+            <p class="text-xs text-slate-500">ק״ג</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 text-center">
+            <p class="text-xs font-bold text-slate-600">שינוי מ-84</p>
+            <p id="metricChange" class="text-xl font-extrabold text-emerald-700 mt-1">--</p>
+            <p class="text-xs text-slate-500">ק״ג</p>
+          </div>
+        </div>
+
+        <!-- Target Progress Card (76-79 kg) -->
+        <div class="bg-brand-50 border-2 border-brand-200 rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-brand-950">🎯 התקדמות ליעד (76–79 ק״ג)</h3>
+            <span id="targetRemainingBadge" class="text-xs font-extrabold bg-white text-brand-800 px-2.5 py-1 rounded-full border border-brand-200">יעד: ירידה של 5–8 ק״ג</span>
+          </div>
+          <div class="w-full h-3.5 bg-white rounded-full overflow-hidden border border-brand-200">
+            <div id="targetProgressBar" class="progress-fill h-full bg-gradient-to-l from-brand-700 to-emerald-500 rounded-full" style="width: 0%"></div>
+          </div>
+          <p id="targetProgressText" class="text-sm font-semibold text-brand-900">
+            הזן שקילות יומיות כדי לראות את ההתקדמות שלך לעבר משקל היעד.
+          </p>
+        </div>
+
+        <!-- Responsive SVG Line Chart Card -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-extrabold text-slate-900">גרף שקילה לאורך זמן</h3>
+            <span class="text-xs font-bold text-brand-700">קו רציף: ממוצע נע</span>
+          </div>
+          <div id="chartContainer" class="w-full h-56 flex items-center justify-center">
+            <!-- Responsive SVG rendered by JS -->
+          </div>
+        </div>
+
+        <!-- Recent Weigh-Ins History -->
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-extrabold text-slate-900">היסטוריית שקילות</h3>
+            <span id="weightCountLabel" class="text-sm font-semibold text-slate-500">0 רשומות</span>
+          </div>
+          <div id="weightHistoryList" class="divide-y divide-slate-200">
+            <p class="text-base text-slate-500 text-center py-4">עדיין לא נרשמו שקילות.</p>
+          </div>
+        </div>
+
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar (2 Clean Tabs) -->
+    <nav class="fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-white/95 backdrop-blur-md border-t-2 border-slate-200 px-4 py-2 z-40">
+      <div class="grid grid-cols-2 gap-3">
+        <button data-tab="today" class="nav-btn flex items-center justify-center gap-2 py-3 rounded-2xl text-brand-800 bg-brand-50 font-extrabold text-base transition">
+          <span class="text-xl">📋</span>
+          <span>היום</span>
+        </button>
+
+        <button data-tab="weight" class="nav-btn flex items-center justify-center gap-2 py-3 rounded-2xl text-slate-600 hover:bg-slate-50 font-bold text-base transition">
+          <span class="text-xl">⚖️</span>
+          <span>שקילה ומעקב</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ==================== MODAL: MEAL EDIT & CAMERA AI ==================== -->
+    <div id="mealModal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <h2 id="mealModalTitle" class="text-xl font-extrabold text-slate-900">עריכת מנה ובדיקת AI</h2>
+          <button id="closeMealModalBtn" type="button" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-lg">✕</button>
+        </div>
+
+        <!-- Meal Selector (when opened via "Dining Out" button) -->
+        <div id="modalMealSelectWrap" class="hidden">
+          <label for="modalMealSelect" class="block text-sm font-bold text-slate-700 mb-1">לאיזו ארוחה לשייך את המנה?</label>
+          <select id="modalMealSelect" class="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl px-3.5 py-3 text-base font-bold text-slate-900 focus:outline-none focus:border-brand-600"></select>
+        </div>
+
+        <!-- Photo Capture / Upload Section -->
+        <div class="bg-brand-50 border-2 border-brand-200 rounded-2xl p-4 space-y-3">
+          <h3 class="text-base font-extrabold text-brand-950">📷 צילום מנה לבדיקת סוכר (HbA1C)</h3>
+          <p class="text-sm text-brand-900">צלם את הצלחת במסעדה או אצל חבר וקבל אישור או המלצה לשינוי.</p>
+
+          <label class="block w-full cursor-pointer bg-white hover:bg-brand-100 border-2 border-dashed border-brand-500 rounded-2xl py-4 px-4 text-center transition">
+            <span class="text-lg font-extrabold text-brand-800 block">📸 לחץ לצילום או בחירת תמונה</span>
+            <input id="mealPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+
+          <!-- Image Preview -->
+          <div id="photoPreviewWrap" class="hidden relative">
+            <img id="photoPreviewImg" alt="תצוגה מקדימה של המנה" class="w-full max-h-56 object-cover rounded-2xl border border-slate-300" />
+            <button id="clearPhotoBtn" type="button" class="absolute top-2 left-2 bg-slate-900/80 text-white text-xs font-bold px-3 py-1.5 rounded-xl">הסר תמונה</button>
+          </div>
+
+          <div>
+            <label for="mealContextInput" class="block text-sm font-bold text-slate-700 mb-1">הערה קצרה (אופציונלי)</label>
+            <input
+              id="mealContextInput"
+              type="text"
+              placeholder="למשל: במסעדה, רוטב בצד, אוכל אצל חבר..."
+              class="w-full bg-white border-2 border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-900 focus:outline-none focus:border-brand-600"
+            />
+          </div>
+
+          <button
+            id="analyzeAiBtn"
+            type="button"
+            class="w-full bg-brand-700 hover:bg-brand-800 active:scale-[0.99] text-white font-extrabold text-lg py-3.5 rounded-2xl shadow-sm transition"
+          >
+            ✨ בדוק מנה עם AI
+          </button>
+
+          <!-- AI Loading State -->
+          <div id="aiLoadingBox" class="hidden text-center py-4 space-y-2">
+            <div class="w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p class="text-base font-bold text-brand-900">מנתח את המנה עבור איזון HbA1C...</p>
+          </div>
+
+          <!-- AI Result Box -->
+          <div id="aiResultBox" class="hidden bg-white rounded-2xl p-4 border-2 border-slate-200 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <span id="aiVerdictBadge" class="text-base font-extrabold px-3.5 py-1.5 rounded-full"></span>
+              <span id="aiMacroEstimate" class="text-sm font-extrabold text-slate-800 bg-slate-100 px-3 py-1.5 rounded-xl"></span>
+            </div>
+            <div>
+              <p class="text-sm font-extrabold text-slate-900">השפעה על הסוכר (HbA1C):</p>
+              <p id="aiGlycemicText" class="text-sm text-slate-700 mt-0.5 leading-relaxed"></p>
+            </div>
+            <div>
+              <p class="text-sm font-extrabold text-slate-900">המלצות לשינוי / אכילה נכונה:</p>
+              <ul id="aiSuggestionsList" class="list-disc list-inside text-sm text-slate-700 mt-1 space-y-1"></ul>
+            </div>
+            <button
+              id="applyAiMacrosBtn"
+              type="button"
+              class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base py-3 rounded-xl shadow-sm transition"
+            >
+              ✅ החל קלוריות וחלבון מהבדיקה על הארוחה
+            </button>
+          </div>
+        </div>
+
+        <!-- Manual Meal Edit Form -->
+        <div class="space-y-3 border-t border-slate-200 pt-4">
+          <h3 class="text-base font-extrabold text-slate-900">✏️ עריכת פרטי הארוחה להיום</h3>
+          <div>
+            <label for="editMealName" class="block text-sm font-bold text-slate-700 mb-1">תיאור המנה</label>
+            <input
+              id="editMealName"
+              type="text"
+              class="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3.5 py-2.5 text-base font-semibold text-slate-900 focus:outline-none focus:border-brand-600"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="editMealKcal" class="block text-sm font-bold text-slate-700 mb-1">קלוריות (קק״ל)</label>
+              <input
+                id="editMealKcal"
+                type="number"
+                min="0"
+                max="3000"
+                class="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3.5 py-2.5 text-base font-bold text-slate-900 focus:outline-none focus:border-brand-600"
+              />
+            </div>
+            <div>
+              <label for="editMealProt" class="block text-sm font-bold text-slate-700 mb-1">חלבון (גרם)</label>
+              <input
+                id="editMealProt"
+                type="number"
+                min="0"
+                max="200"
+                class="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3.5 py-2.5 text-base font-bold text-slate-900 focus:outline-none focus:border-brand-600"
+              />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <button
+              id="resetMealDefaultBtn"
+              type="button"
+              class="py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base transition"
+            >
+              אפס לברירת מחדל
+            </button>
+            <button
+              id="saveMealEditBtn"
+              type="button"
+              class="py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-base transition"
+            >
+              שמור שינויים
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: 20:00 EVENING ALERT ==================== -->
+    <div id="eveningModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border-4 border-indigo-500 text-center space-y-4">
+        <div class="text-5xl">🌙💊</div>
+        <h2 class="text-2xl font-extrabold text-slate-900">השעה 20:00 — סיימת לאכול להיום!</h2>
+        <p class="text-lg text-slate-700 leading-relaxed">
+          מעכשיו מותר רק לשתות <strong>מים או תה ללא סוכר</strong>.
+        </p>
+        <div class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-4">
+          <p class="text-lg font-extrabold text-indigo-950">תזכורת: לקחת את הכדור הלילי שלך 💊</p>
+        </div>
+        <div class="space-y-2.5 pt-2">
+          <button
+            id="modalTakePillBtn"
+            type="button"
+            class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-lg py-3.5 rounded-2xl shadow-md transition"
+          >
+            💊✅ לקחתי את הכדור היום
+          </button>
+          <button
+            id="closeEveningModalBtn"
+            type="button"
+            class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-base py-3 rounded-2xl transition"
+          >
+            הבנתי, סגור
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: RESET DAY CONFIRMATION ==================== -->
+    <div id="resetModal" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl text-center space-y-4">
+        <div class="text-4xl">🔄</div>
+        <h2 class="text-xl font-extrabold text-slate-900">להתחיל יום חדש?</h2>
+        <p class="text-base text-slate-600">
+          פעולה זו תאפס את סימוני הארוחות, המים, ההליכה והכדור להיום. <strong>היסטוריית השקילות שלך תישמר במלואה.</strong>
+        </p>
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <button id="cancelResetBtn" type="button" class="py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-base">ביטול</button>
+          <button id="confirmResetBtn" type="button" class="py-3 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white font-extrabold text-base">כן, אפס יום</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Toast Notification -->
+    <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-base font-bold px-5 py-3 rounded-2xl shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-center max-w-[90vw]">
+      נשמר בהצלחה
+    </div>
+
+  </div>
+
+  <!-- Standalone Application Logic -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ==================== CONSTANTS & DEFAULT MEALS ====================
+      const STORAGE_KEYS = {
+        DAILY: 'hba1c_app_daily_v2',
+        WEIGHTS: 'hba1c_app_weights_v2',
+        FONT: 'hba1c_app_font_v2'
+      };
+
+      const START_WEIGHT = 84.0;
+      const TARGET_WEIGHT_HIGH = 79.0;
+      const TARGET_WEIGHT_LOW = 76.0;
+      const TARGET_CALORIES = 2000;
+      const TARGET_PROTEIN = 138;
+      const TARGET_WATER_GLASSES = 12; // 3.0L
+
+      const DEFAULT_MEALS = [
+        {
+          id: 'breakfast',
+          title: 'ארוחת בוקר',
+          desc: "3 ביצים (חביתת ירק/שקשוקה) + 2 כפות קוטג' 5% + סלט גדול עם כף שמן זית + פרוסת לחם שיפון/כוסמין מלא",
+          kcal: 500,
+          protein: 32
+        },
+        {
+          id: 'snack_morning',
+          title: 'ביניים בוקר',
+          desc: 'תפוח בינוני או אגס + 15 שקדים טבעיים (או 6 חצאי אגוזי מלך)',
+          kcal: 200,
+          protein: 4
+        },
+        {
+          id: 'lunch',
+          title: 'ארוחת צהריים',
+          desc: "סדר אכילה: ירקות ← חלבון ← פחמימה. 200 ג' חזה עוף/דג + 2 כוסות ירקות + חצי כוס עדשים/קינואה (100 ג' מבושל) + כף טחינה גולמית",
+          kcal: 600,
+          protein: 48
+        },
+        {
+          id: 'snack_workout',
+          title: 'ביניים לפני/אחרי אימון',
+          desc: "גביע יוגורט חלבון טבעי ללא סוכר (20 ג' חלבון) + כף זרעי צ'יה + חופן פירות יער",
+          kcal: 220,
+          protein: 22
+        },
+        {
+          id: 'dinner',
+          title: 'ארוחת ערב',
+          desc: "סלט גדול + קופסת טונה במים (או 150 ג' בולגרית 5%/טופו) + חצי אבוקדו + כף שמן זית + פרוסת לחם מלא (או 3 כפות חומוס)",
+          kcal: 480,
+          protein: 32
+        }
+      ];
+
+      const FONT_SIZES = ['font-sm', 'font-md', 'font-lg', 'font-xl'];
+
+      // ==================== STATE ====================
+      let currentFontIndex = 1;
+      let dailyState = createEmptyDailyState();
+      let weightLogs = {}; // { 'YYYY-MM-DD': { date, weight } }
+
+      // Modal state
+      let editingMealId = null;
+      let currentPhotoBase64 = null;
+      let currentPhotoMimeType = null;
+      let lastAiEstimate = null;
+      let eveningAlertShownForDate = null;
+      let toastTimer = null;
+
+      function createEmptyDailyState() {
+        return {
+          date: getTodayDateStr(),
+          mealStatuses: {}, // { mealId: 'pending' | 'eaten' | 'skipped' }
+          customMeals: {},  // { mealId: { desc, kcal, protein } }
+          waterGlasses: 0,
+          walked: false,
+          pillTaken: false
+        };
+      }
+
+      // ==================== DATE & FORMAT HELPERS ====================
+      function getTodayDateStr() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function formatHebrewDate(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.toLocaleDateString('he-IL', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short'
+        });
+      }
+
+      function formatShortDate(dateStr) {
+        const parts = dateStr.split('-');
+        return `${parts[2]}/${parts[1]}`;
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('opacity-0');
+        el.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('opacity-100');
+          el.classList.add('opacity-0');
+        }, 2800);
+      }
+
+      // ==================== STORAGE (LOCALSTORAGE) ====================
+      function loadState() {
+        try {
+          const savedFont = localStorage.getItem(STORAGE_KEYS.FONT);
+          if (savedFont !== null) {
+            applyFontSize(parseInt(savedFont, 10), false);
+          } else {
+            applyFontSize(1, false);
+          }
+
+          const savedDaily = localStorage.getItem(STORAGE_KEYS.DAILY);
+          if (savedDaily) {
+            const parsed = JSON.parse(savedDaily);
+            // Auto-reset if it's a new calendar day, keeping custom structure clean
+            if (parsed.date === getTodayDateStr()) {
+              dailyState = { ...createEmptyDailyState(), ...parsed };
+            } else {
+              dailyState = createEmptyDailyState();
+              saveDailyState();
+            }
+          }
+
+          const savedWeights = localStorage.getItem(STORAGE_KEYS.WEIGHTS);
+          if (savedWeights) {
+            weightLogs = JSON.parse(savedWeights) || {};
+          }
+        } catch (err) {
+          console.error('Error loading localStorage:', err);
+        }
+      }
+
+      function saveDailyState() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.DAILY, JSON.stringify(dailyState));
+        } catch (err) {
+          console.error('Error saving daily state:', err);
+        }
+      }
+
+      function saveWeightsState() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.WEIGHTS, JSON.stringify(weightLogs));
+        } catch (err) {
+          console.error('Error saving weights:', err);
+        }
+      }
+
+      // ==================== FONT SIZE CONTROL ====================
+      function applyFontSize(index, persist) {
+        currentFontIndex = Math.max(0, Math.min(FONT_SIZES.length - 1, index));
+        const root = document.documentElement;
+        FONT_SIZES.forEach((cls) => root.classList.remove(cls));
+        root.classList.add(FONT_SIZES[currentFontIndex]);
+        if (persist) {
+          try {
+            localStorage.setItem(STORAGE_KEYS.FONT, String(currentFontIndex));
+          } catch (_) {}
+        }
+      }
+
+      // ==================== MEAL HELPERS ====================
+      function getMeal(mealId) {
+        const base = DEFAULT_MEALS.find((m) => m.id === mealId);
+        const custom = dailyState.customMeals[mealId];
+        if (!custom) return { ...base };
+        return {
+          ...base,
+          desc: custom.desc !== undefined ? custom.desc : base.desc,
+          kcal: typeof custom.kcal === 'number' ? custom.kcal : base.kcal,
+          protein: typeof custom.protein === 'number' ? custom.protein : base.protein
+        };
+      }
+
+      // ==================== RENDER: TAB 1 (TODAY) ====================
+      function renderTodayTab() {
+        const todayStr = getTodayDateStr();
+        document.getElementById('todayDateDisplay').textContent = formatHebrewDate(todayStr);
+
+        // Calculate calories, protein, and skipped meals
+        let calConsumed = 0;
+        let protConsumed = 0;
+        let skippedKcal = 0;
+        let skippedProt = 0;
+        const skippedNames = [];
+        const pendingMeals = [];
+
+        DEFAULT_MEALS.forEach((baseMeal) => {
+          const meal = getMeal(baseMeal.id);
+          const status = dailyState.mealStatuses[baseMeal.id] || 'pending';
+          if (status === 'eaten') {
+            calConsumed += meal.kcal;
+            protConsumed += meal.protein;
+          } else if (status === 'skipped') {
+            skippedKcal += meal.kcal;
+            skippedProt += meal.protein;
+            skippedNames.push(meal.title);
+          } else {
+            pendingMeals.push(meal);
+          }
+        });
+
+        const calRemaining = Math.max(0, TARGET_CALORIES - calConsumed);
+        const protRemaining = Math.max(0, TARGET_PROTEIN - protConsumed);
+
+        document.getElementById('calConsumed').textContent = calConsumed.toLocaleString('he-IL');
+        document.getElementById('calRemaining').textContent = calRemaining.toLocaleString('he-IL');
+        document.getElementById('protConsumed').textContent = protConsumed;
+        document.getElementById('protRemaining').textContent = protRemaining;
+
+        const calPct = Math.min(100, Math.round((calConsumed / TARGET_CALORIES) * 100));
+        const protPct = Math.min(100, Math.round((protConsumed / TARGET_PROTEIN) * 100));
+        document.getElementById('calProgressBar').style.width = `${calPct}%`;
+        document.getElementById('protProgressBar').style.width = `${protPct}%`;
+
+        // Skipped meals calculator box
+        const skippedBox = document.getElementById('skippedInfoBox');
+        const skippedText = document.getElementById('skippedInfoText');
+        if (skippedNames.length > 0) {
+          skippedBox.classList.remove('hidden');
+          const lastPendingName = pendingMeals.length > 0 ? pendingMeals[pendingMeals.length - 1].title : 'ארוחת הערב';
+          const perMealBonus = pendingMeals.length > 0 ? Math.round(skippedKcal / pendingMeals.length) : skippedKcal;
+
+          skippedText.textContent =
+            `דילגת על ${skippedKcal.toLocaleString('he-IL')} קק״ל ו-${skippedProt} ג׳ חלבון (${skippedNames.join(', ')}). ` +
+            `נותרו לך ${calRemaining.toLocaleString('he-IL')} קק״ל ו-${protRemaining} ג׳ חלבון עד סוף היום — ` +
+            (pendingMeals.length > 1
+              ? `תוכל להוסיף כ-${perMealBonus} קק״ל לכל אחת מ-${pendingMeals.length} הארוחות שנותרו, או להוסיף עד ${skippedKcal} קק״ל ל${lastPendingName}!`
+              : `תוכל להוסיף את ה-${skippedKcal} קק״ל האלו ל${lastPendingName}!`);
+        } else {
+          skippedBox.classList.add('hidden');
+        }
+
+        // Quick weight status for today
+        const todayWeight = weightLogs[todayStr];
+        const quickStatus = document.getElementById('quickWeightStatus');
+        if (todayWeight) {
+          quickStatus.textContent = `נשקל היום: ${todayWeight.weight.toFixed(1)} ק״ג ✅`;
+          quickStatus.className = 'text-xs font-extrabold text-emerald-700';
+        } else {
+          quickStatus.textContent = 'טרם נרשמה שקילה היום';
+          quickStatus.className = 'text-xs font-semibold text-slate-500';
+        }
+
+        // Render meals list
+        const container = document.getElementById('mealsContainer');
+        container.innerHTML = '';
+
+        DEFAULT_MEALS.forEach((baseMeal) => {
+          const meal = getMeal(baseMeal.id);
+          const status = dailyState.mealStatuses[baseMeal.id] || 'pending';
+
+          const card = document.createElement('div');
+          card.className = `rounded-3xl p-4 shadow-sm border-2 transition space-y-3 ${
+            status === 'eaten'
+              ? 'bg-emerald-50/70 border-emerald-300'
+              : status === 'skipped'
+              ? 'bg-amber-50/70 border-amber-300'
+              : 'bg-white border-slate-200'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-900">${meal.title}</h3>
+                <p class="text-sm font-bold text-brand-800 mt-0.5">${meal.kcal} קק״ל • ${meal.protein} ג׳ חלבון</p>
+              </div>
+              <button
+                type="button"
+                data-edit-meal="${meal.id}"
+                class="flex-shrink-0 bg-brand-100 hover:bg-brand-200 text-brand-900 font-bold text-sm px-3 py-2 rounded-xl transition active:scale-95"
+              >
+                ערוך / צלם 📷
+              </button>
+            </div>
+            <p class="text-sm text-slate-700 leading-relaxed">${meal.desc}</p>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <button
+                type="button"
+                data-meal="${meal.id}"
+                data-status="eaten"
+                class="py-2.5 px-2 rounded-xl font-extrabold text-sm border-2 transition active:scale-95 ${
+                  status === 'eaten'
+                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-emerald-50'
+                }"
+              >
+                אכלתי ✅
+              </button>
+              <button
+                type="button"
+                data-meal="${meal.id}"
+                data-status="skipped"
+                class="py-2.5 px-2 rounded-xl font-extrabold text-sm border-2 transition active:scale-95 ${
+                  status === 'skipped'
+                    ? 'bg-amber-500 border-amber-500 text-white shadow-sm'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-amber-50'
+                }"
+              >
+                דילגתי ⏭️
+              </button>
+              <button
+                type="button"
+                data-meal="${meal.id}"
+                data-status="pending"
+                class="py-2.5 px-2 rounded-xl font-bold text-sm border-2 transition active:scale-95 ${
+                  status === 'pending'
+                    ? 'bg-slate-800 border-slate-800 text-white'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                }"
+              >
+                טרם בוצע
+              </button>
+            </div>
+          `;
+
+          card.querySelectorAll('[data-status]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              dailyState.mealStatuses[meal.id] = btn.dataset.status;
+              saveDailyState();
+              renderTodayTab();
+            });
+          });
+
+          card.querySelector('[data-edit-meal]').addEventListener('click', () => {
+            openMealModal(meal.id, false);
+          });
+
+          container.appendChild(card);
+        });
+
+        // Walk toggle
+        const walkCircle = document.getElementById('walkCheckCircle');
+        if (dailyState.walked) {
+          walkCircle.className = 'w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center border-2 bg-emerald-600 border-emerald-600 text-white font-bold';
+          walkCircle.textContent = '✓';
+        } else {
+          walkCircle.className = 'w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center border-2 border-slate-300 bg-white';
+          walkCircle.textContent = '';
+        }
+
+        // Water tracker
+        const glasses = dailyState.waterGlasses || 0;
+        const liters = (glasses * 0.25).toFixed(2).replace(/\.00$/, '.0');
+        const waterPct = Math.min(100, Math.round((glasses / TARGET_WATER_GLASSES) * 100));
+        document.getElementById('waterLitersLabel').textContent = `${liters} ליטר`;
+        document.getElementById('waterGlassesLabel').textContent = `${glasses} / ${TARGET_WATER_GLASSES} כוסות`;
+        document.getElementById('waterProgressBar').style.width = `${waterPct}%`;
+
+        // Pill toggle
+        const pillBtn = document.getElementById('pillToggleBtn');
+        if (dailyState.pillTaken) {
+          pillBtn.className = 'w-full py-3.5 px-4 rounded-2xl font-extrabold text-lg flex items-center justify-center gap-2.5 border-2 bg-emerald-600 border-emerald-600 text-white shadow-sm transition active:scale-[0.99]';
+          pillBtn.textContent = '💊✅ לקחתי את הכדור היום';
+        } else {
+          pillBtn.className = 'w-full py-3.5 px-4 rounded-2xl font-extrabold text-lg flex items-center justify-center gap-2.5 border-2 bg-amber-50 border-amber-400 text-amber-950 hover:bg-amber-100 transition active:scale-[0.99]';
+          pillBtn.textContent = '💊 לקחתי את הכדור היום (לחץ לסימון)';
+        }
+      }
+
+      // ==================== RENDER: TAB 2 (WEIGHT & SVG CHART) ====================
+      function getSortedWeights() {
+        return Object.values(weightLogs).sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      function computeRollingAvg(sorted, index, windowSize) {
+        const start = Math.max(0, index - windowSize + 1);
+        const slice = sorted.slice(start, index + 1);
+        const sum = slice.reduce((acc, item) => acc + item.weight, 0);
+        return Number((sum / slice.length).toFixed(2));
+      }
+
+      function renderWeightTab() {
+        const sorted = getSortedWeights();
+        document.getElementById('weightCountLabel').textContent = `${sorted.length} רשומות`;
+
+        const metricLatest = document.getElementById('metricLatest');
+        const metricAvg7 = document.getElementById('metricAvg7');
+        const metricChange = document.getElementById('metricChange');
+        const targetBar = document.getElementById('targetProgressBar');
+        const targetText = document.getElementById('targetProgressText');
+        const targetBadge = document.getElementById('targetRemainingBadge');
+
+        if (sorted.length === 0) {
+          metricLatest.textContent = '--';
+          metricAvg7.textContent = '--';
+          metricChange.textContent = '--';
+          targetBar.style.width = '0%';
+          targetText.textContent = 'הזן שקילות יומיות כדי לעקוב אחרי הממוצע השבועי וההתקדמות ליעד (76–79 ק״ג).';
+          targetBadge.textContent = 'יעד: 76–79 ק״ג';
+        } else {
+          const latest = sorted[sorted.length - 1].weight;
+          const last7 = sorted.slice(-7);
+          const avg7 = last7.reduce((s, x) => s + x.weight, 0) / last7.length;
+          const diff = latest - START_WEIGHT;
+
+          metricLatest.textContent = latest.toFixed(1);
+          metricAvg7.textContent = avg7.toFixed(1);
+          metricChange.textContent = `${diff > 0 ? '+' : ''}${diff.toFixed(1)}`;
+          metricChange.className = `text-xl font-extrabold mt-1 ${diff <= 0 ? 'text-emerald-700' : 'text-amber-600'}`;
+
+          // Progress toward 79.0 kg (5kg milestone) to 76.0 kg (8kg full goal)
+          const totalToLose = START_WEIGHT - TARGET_WEIGHT_LOW; // 8 kg
+          const lostSoFar = Math.max(0, START_WEIGHT - avg7);
+          const pct = Math.min(100, Math.round((lostSoFar / totalToLose) * 100));
+          targetBar.style.width = `${pct}%`;
+
+          if (avg7 <= TARGET_WEIGHT_HIGH) {
+            targetBadge.textContent = '🎉 בטווח היעד!';
+            targetText.textContent = `כל הכבוד! ממוצע 7 הימים (${avg7.toFixed(1)} ק״ג) נמצא בתוך טווח היעד שלך (76–79 ק״ג).`;
+          } else {
+            const leftToHigh = (avg7 - TARGET_WEIGHT_HIGH).toFixed(1);
+            targetBadge.textContent = `עוד ${leftToHigh} ק״ג ל-79`;
+            targetText.textContent = `ירדת ${lostSoFar.toFixed(1)} ק״ג בממוצע השבועי. נותרו ${leftToHigh} ק״ג להגיע לתחילת טווח היעד (79 ק״ג).`;
+          }
+        }
+
+        renderSvgChart(sorted);
+
+        // History list
+        const listEl = document.getElementById('weightHistoryList');
+        listEl.innerHTML = '';
+        if (sorted.length === 0) {
+          listEl.innerHTML = '<p class="text-base text-slate-500 text-center py-4">עדיין לא נרשמו שקילות.</p>';
+          return;
+        }
+
+        [...sorted].reverse().forEach((entry) => {
+          const row = document.createElement('div');
+          row.className = 'py-3 flex items-center justify-between';
+          row.innerHTML = `
+            <div>
+              <p class="text-lg font-extrabold text-slate-900">${entry.weight.toFixed(1)} ק״ג</p>
+              <p class="text-sm text-slate-500">${formatHebrewDate(entry.date)}</p>
+            </div>
+            <button type="button" class="text-sm font-bold text-rose-600 hover:bg-rose-50 px-3 py-2 rounded-xl transition">מחק</button>
+          `;
+          row.querySelector('button').addEventListener('click', () => {
+            delete weightLogs[entry.date];
+            saveWeightsState();
+            renderWeightTab();
+            renderTodayTab();
+            showToast('השקילה נמחקה');
+          });
+          listEl.appendChild(row);
+        });
+      }
+
+      // Clean, dependency-free responsive SVG Line Chart
+      function renderSvgChart(sorted) {
+        const container = document.getElementById('chartContainer');
+        if (sorted.length < 2) {
+          container.innerHTML = '<p class="text-sm text-slate-500 text-center px-4">הזן לפחות 2 שקילות כדי להציג את גרף המגמה והממוצע הנע.</p>';
+          return;
+        }
+
+        const recent = sorted.slice(-14); // Show last 14 weigh-ins for clarity
+        const avgPoints = recent.map((_, idx) => computeRollingAvg(recent, idx, 7));
+        const allVals = [...recent.map((e) => e.weight), ...avgPoints];
+        const minVal = Math.floor(Math.min(...allVals) - 0.5);
+        const maxVal = Math.ceil(Math.max(...allVals) + 0.5);
+        const range = Math.max(1, maxVal - minVal);
+
+        const W = 400;
+        const H = 200;
+        const padL = 42;
+        const padR = 16;
+        const padT = 18;
+        const padB = 30;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const getX = (i) => padL + (i / (recent.length - 1)) * plotW;
+        const getY = (val) => padT + ((maxVal - val) / range) * plotH;
+
+        const dailyPath = recent.map((e, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(e.weight).toFixed(1)}`).join(' ');
+        const avgPath = avgPoints.map((val, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(val).toFixed(1)}`).join(' ');
+
+        const yTicks = [minVal, (minVal + maxVal) / 2, maxVal];
+        const gridLines = yTicks.map((val) => {
+          const y = getY(val).toFixed(1);
+          return `
+            <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />
+            <text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" fill="#64748b" font-size="11" font-family="Heebo">${val.toFixed(1)}</text>
+          `;
+        }).join('');
+
+        const dots = recent.map((e, i) => {
+          const cx = getX(i).toFixed(1);
+          const cy = getY(e.weight).toFixed(1);
+          const showLabel = i === 0 || i === recent.length - 1 || i === Math.floor(recent.length / 2);
+          return `
+            <circle cx="${cx}" cy="${cy}" r="3.5" fill="#64748b" />
+            ${showLabel ? `<text x="${cx}" y="${H - 8}" text-anchor="middle" fill="#64748b" font-size="10" font-family="Heebo">${formatShortDate(e.date)}</text>` : ''}
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <svg viewBox="0 0 ${W} ${H}" class="w-full h-full overflow-visible" dir="ltr">
+            ${gridLines}
+            <path d="${dailyPath}" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 4" />
+            <path d="${avgPath}" fill="none" stroke="#0f766e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+            ${dots}
+          </svg>
+        `;
+      }
+
+      // ==================== MEAL EDIT & GEMINI AI PHOTO ANALYSIS ====================
+      function openMealModal(mealId, showMealSelector) {
+        editingMealId = mealId;
+        currentPhotoBase64 = null;
+        currentPhotoMimeType = null;
+        lastAiEstimate = null;
+
+        document.getElementById('photoPreviewWrap').classList.add('hidden');
+        document.getElementById('mealPhotoInput').value = '';
+        document.getElementById('mealContextInput').value = '';
+        document.getElementById('aiResultBox').classList.add('hidden');
+        document.getElementById('aiLoadingBox').classList.add('hidden');
+
+        const selectWrap = document.getElementById('modalMealSelectWrap');
+        const selectEl = document.getElementById('modalMealSelect');
+        if (showMealSelector) {
+          selectWrap.classList.remove('hidden');
+          selectEl.innerHTML = DEFAULT_MEALS.map(
+            (m) => `<option value="${m.id}" ${m.id === mealId ? 'selected' : ''}>${m.title}</option>`
+          ).join('');
+        } else {
+          selectWrap.classList.add('hidden');
+        }
+
+        populateMealEditFields(mealId);
+        document.getElementById('mealModal').classList.remove('hidden');
+      }
+
+      function populateMealEditFields(mealId) {
+        const meal = getMeal(mealId);
+        document.getElementById('mealModalTitle').textContent = `עריכה ובדיקת AI — ${meal.title}`;
+        document.getElementById('editMealName').value = meal.desc;
+        document.getElementById('editMealKcal').value = meal.kcal;
+        document.getElementById('editMealProt').value = meal.protein;
+      }
+
+      function closeMealModal() {
+        document.getElementById('mealModal').classList.add('hidden');
+      }
+
+      async function fetchWithBackoff(url, options, maxRetries) {
+        let delay = 1000;
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+          try {
+            const res = await fetch(url, options);
+            if (res.ok) return await res.json();
+            if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {
+              await new Promise((r) => setTimeout(r, delay));
+              delay *= 2;
+              continue;
+            }
+            throw new Error(`HTTP ${res.status}`);
+          } catch (err) {
+            if (attempt < maxRetries) {
+              await new Promise((r) => setTimeout(r, delay));
+              delay *= 2;
+              continue;
+            }
+            throw err;
+          }
+        }
+      }
+
+      async function analyzeMealPhotoWithAI() {
+        if (!currentPhotoBase64) {
+          showToast('אנא צלם או בחר תמונה של המנה תחילה');
+          return;
+        }
+
+        const contextText = document.getElementById('mealContextInput').value.trim();
+        const loadingBox = document.getElementById('aiLoadingBox');
+        const resultBox = document.getElementById('aiResultBox');
+        const analyzeBtn = document.getElementById('analyzeAiBtn');
+
+        loadingBox.classList.remove('hidden');
+        resultBox.classList.add('hidden');
+        analyzeBtn.disabled = true;
+
+        const prompt =
+          `אתה דיאטן קליני מומחה להורדת HbA1C ואיזון סוכר עבור גבר בן 57 בתוכנית של 2,000 קלוריות ו-138 גרם חלבון ליום. ` +
+          `נתח את המנה שבתמונה. ${contextText ? `הערת המשתמש: ${contextText}. ` : ''}` +
+          `החזר תשובה בעברית בלבד בפורמט JSON מדויק עם: ` +
+          `verdict ("approved" או "modify" או "avoid"), ` +
+          `verdictLabel ("מאושר ✅" או "מומלץ לשנות מעט ⚠️" או "עדיף להימנע ❌"), ` +
+          `estimatedCalories (מספר שלם), ` +
+          `estimatedProtein (מספר שלם בגרמים), ` +
+          `glycemicImpact (הסבר קצר וברור על ההשפעה על הסוכר וה-HbA1C), ` +
+          `suggestions (מערך של 2-3 טיפים מעשיים לשינוי, למשל להתחיל בסלט, להפחית רוטב/לחם).`;
+
+        const payload = {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                {
+                  inlineData: {
+                    mimeType: currentPhotoMimeType || 'image/jpeg',
+                    data: currentPhotoBase64
+                  }
+                }
+              ]
+            }
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                verdict: { type: 'STRING' },
+                verdictLabel: { type: 'STRING' },
+                estimatedCalories: { type: 'INTEGER' },
+                estimatedProtein: { type: 'INTEGER' },
+                glycemicImpact: { type: 'STRING' },
+                suggestions: { type: 'ARRAY', items: { type: 'STRING' } }
+              },
+              required: ['verdict', 'verdictLabel', 'estimatedCalories', 'estimatedProtein', 'glycemicImpact', 'suggestions']
+            }
+          }
+        };
+
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        try {
+          const result = await fetchWithBackoff(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }, 3);
+
+          const text = result && result.candidates && result.candidates[0] && result.candidates[0].content && result.candidates[0].content.parts && result.candidates[0].content.parts[0] && result.candidates[0].content.parts[0].text;
+          if (!text) throw new Error('Empty AI response');
+
+          const parsed = JSON.parse(text);
+          lastAiEstimate = parsed;
+
+          const badge = document.getElementById('aiVerdictBadge');
+          badge.textContent = parsed.verdictLabel;
+          if (parsed.verdict === 'approved') {
+            badge.className = 'text-base font-extrabold px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-900';
+          } else if (parsed.verdict === 'modify') {
+            badge.className = 'text-base font-extrabold px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-900';
+          } else {
+            badge.className = 'text-base font-extrabold px-3.5 py-1.5 rounded-full bg-rose-100 text-rose-900';
+          }
+
+          document.getElementById('aiMacroEstimate').textContent =
+            `~${parsed.estimatedCalories} קק״ל • ${parsed.estimatedProtein} ג׳ חלבון`;
+          document.getElementById('aiGlycemicText').textContent = parsed.glycemicImpact;
+
+          const listEl = document.getElementById('aiSuggestionsList');
+          listEl.innerHTML = '';
+          (parsed.suggestions || []).forEach((s) => {
+            const li = document.createElement('li');
+            li.textContent = s;
+            listEl.appendChild(li);
+          });
+
+          resultBox.classList.remove('hidden');
+        } catch (err) {
+          console.error('AI analysis error:', err);
+          showToast('בדיקת ה-AI זמינה מתוך תצוגת Gemini. ניתן לערוך ערכים ידנית למטה.');
+        } finally {
+          loadingBox.classList.add('hidden');
+          analyzeBtn.disabled = false;
+        }
+      }
+
+      // ==================== 20:00 EVENING ALERT & ICS CALENDAR ====================
+      function checkEveningAlert() {
+        const now = new Date();
+        const hour = now.getHours();
+        const todayStr = getTodayDateStr();
+        const banner = document.getElementById('eveningBanner');
+
+        if (hour >= 20 && hour <= 23) {
+          banner.classList.remove('hidden');
+          if (eveningAlertShownForDate !== todayStr) {
+            eveningAlertShownForDate = todayStr;
+            if (!dailyState.pillTaken) {
+              document.getElementById('eveningModal').classList.remove('hidden');
+            }
+          }
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+
+      function downloadDailyIcsReminder() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+
+        const icsContent = [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//HbA1C Tracker//HE',
+          'BEGIN:VEVENT',
+          `DTSTART:${y}${m}${d}T200000`,
+          `DTEND:${y}${m}${d}T201500`,
+          'RRULE:FREQ=DAILY',
+          'SUMMARY:סיום אכילה להיום + כדור לילי 💊',
+          'DESCRIPTION:השעה 20:00 — סיימת לאכול להיום! מעכשיו מותר רק לשתות (מים או תה ללא סוכר) ולקחת את הכדור הלילי.',
+          'BEGIN:VALARM',
+          'TRIGGER:-PT0M',
+          'ACTION:DISPLAY',
+          'DESCRIPTION:סיום אכילה + כדור לילי 💊',
+          'END:VALARM',
+          'END:VEVENT',
+          'END:VCALENDAR'
+        ].join('\r\n');
+
+        const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'reminder_2000_pill.ics';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('קובץ התזכורת ליומן הורד — פתח אותו לשמירה קבועה 📅');
+      }
+
+      // ==================== TAB NAVIGATION ====================
+      function switchTab(tabName) {
+        document.getElementById('tab-today').classList.toggle('hidden', tabName !== 'today');
+        document.getElementById('tab-weight').classList.toggle('hidden', tabName !== 'weight');
+
+        document.getElementById('headerTitle').textContent =
+          tabName === 'today' ? 'המעקב היומי שלי' : 'שקילה וממוצע שבועי';
+
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          const isTarget = btn.dataset.tab === tabName;
+          btn.className = isTarget
+            ? 'nav-btn flex items-center justify-center gap-2 py-3 rounded-2xl text-brand-800 bg-brand-50 font-extrabold text-base transition'
+            : 'nav-btn flex items-center justify-center gap-2 py-3 rounded-2xl text-slate-600 hover:bg-slate-50 font-bold text-base transition';
+        });
+
+        if (tabName === 'weight') renderWeightTab();
+      }
+
+      // ==================== EVENT LISTENERS ====================
+      document.getElementById('fontDecBtn').addEventListener('click', () => applyFontSize(currentFontIndex - 1, true));
+      document.getElementById('fontResetBtn').addEventListener('click', () => applyFontSize(1, true));
+      document.getElementById('fontIncBtn').addEventListener('click', () => applyFontSize(currentFontIndex + 1, true));
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Quick weight save
+      document.getElementById('quickWeightSaveBtn').addEventListener('click', () => {
+        const val = parseFloat(document.getElementById('quickWeightInput').value);
+        if (isNaN(val) || val < 40 || val > 200) {
+          showToast('אנא הזן משקל תקין (למשל 83.5)');
+          return;
+        }
+        const todayStr = getTodayDateStr();
+        weightLogs[todayStr] = { date: todayStr, weight: Number(val.toFixed(1)) };
+        saveWeightsState();
+        document.getElementById('quickWeightInput').value = '';
+        renderTodayTab();
+        renderWeightTab();
+        showToast(`נשמרה שקילת בוקר: ${val.toFixed(1)} ק״ג ✅`);
+      });
+
+      // Weight tab save
+      document.getElementById('saveWeightBtn').addEventListener('click', () => {
+        const dateVal = document.getElementById('weightDateInput').value || getTodayDateStr();
+        const val = parseFloat(document.getElementById('weightValueInput').value);
+        if (isNaN(val) || val < 40 || val > 200) {
+          showToast('אנא הזן משקל תקין');
+          return;
+        }
+        weightLogs[dateVal] = { date: dateVal, weight: Number(val.toFixed(1)) };
+        saveWeightsState();
+        document.getElementById('weightValueInput').value = '';
+        renderWeightTab();
+        renderTodayTab();
+        showToast(`נשמרה שקילה: ${val.toFixed(1)} ק״ג ✅`);
+      });
+
+      // Walk & Water & Pill
+      document.getElementById('walkToggleBtn').addEventListener('click', () => {
+        dailyState.walked = !dailyState.walked;
+        saveDailyState();
+        renderTodayTab();
+      });
+
+      document.getElementById('waterPlusBtn').addEventListener('click', () => {
+        dailyState.waterGlasses = Math.min(20, (dailyState.waterGlasses || 0) + 1);
+        saveDailyState();
+        renderTodayTab();
+      });
+
+      document.getElementById('waterMinusBtn').addEventListener('click', () => {
+        dailyState.waterGlasses = Math.max(0, (dailyState.waterGlasses || 0) - 1);
+        saveDailyState();
+        renderTodayTab();
+      });
+
+      document.getElementById('pillToggleBtn').addEventListener('click', () => {
+        dailyState.pillTaken = !dailyState.pillTaken;
+        saveDailyState();
+        renderTodayTab();
+        showToast(dailyState.pillTaken ? 'כל הכבוד! סומן שלקחת את הכדור 💊✅' : 'סימון הכדור בוטל');
+      });
+
+      // 20:00 Alert buttons
+      document.getElementById('testEveningAlertBtn').addEventListener('click', () => {
+        document.getElementById('eveningModal').classList.remove('hidden');
+      });
+      document.getElementById('downloadIcsBtn').addEventListener('click', downloadDailyIcsReminder);
+      document.getElementById('closeEveningModalBtn').addEventListener('click', () => {
+        document.getElementById('eveningModal').classList.add('hidden');
+      });
+      document.getElementById('modalTakePillBtn').addEventListener('click', () => {
+        dailyState.pillTaken = true;
+        saveDailyState();
+        renderTodayTab();
+        document.getElementById('eveningModal').classList.add('hidden');
+        showToast('סומן שלקחת את הכדור להיום 💊✅');
+      });
+
+      // Reset Day Modal
+      document.getElementById('openResetModalBtn').addEventListener('click', () => {
+        document.getElementById('resetModal').classList.remove('hidden');
+      });
+      document.getElementById('cancelResetBtn').addEventListener('click', () => {
+        document.getElementById('resetModal').classList.add('hidden');
+      });
+      document.getElementById('confirmResetBtn').addEventListener('click', () => {
+        dailyState = createEmptyDailyState();
+        saveDailyState();
+        renderTodayTab();
+        document.getElementById('resetModal').classList.add('hidden');
+        showToast('היום אופס בהצלחה! היסטוריית השקילות נשמרה.');
+      });
+
+      // Meal Modal & Photo AI
+      document.getElementById('openDiningOutAiBtn').addEventListener('click', () => openMealModal('dinner', true));
+      document.getElementById('closeMealModalBtn').addEventListener('click', closeMealModal);
+      document.getElementById('modalMealSelect').addEventListener('change', (e) => {
+        editingMealId = e.target.value;
+        populateMealEditFields(editingMealId);
+      });
+
+      document.getElementById('mealPhotoInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        currentPhotoMimeType = file.type || 'image/jpeg';
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = reader.result;
+          document.getElementById('photoPreviewImg').src = dataUrl;
+          document.getElementById('photoPreviewWrap').classList.remove('hidden');
+          currentPhotoBase64 = dataUrl.split(',')[1];
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('clearPhotoBtn').addEventListener('click', () => {
+        currentPhotoBase64 = null;
+        document.getElementById('mealPhotoInput').value = '';
+        document.getElementById('photoPreviewWrap').classList.add('hidden');
+        document.getElementById('aiResultBox').classList.add('hidden');
+      });
+
+      document.getElementById('analyzeAiBtn').addEventListener('click', analyzeMealPhotoWithAI);
+
+      document.getElementById('applyAiMacrosBtn').addEventListener('click', () => {
+        if (!lastAiEstimate) return;
+        document.getElementById('editMealKcal').value = lastAiEstimate.estimatedCalories;
+        document.getElementById('editMealProt').value = lastAiEstimate.estimatedProtein;
+        showToast('ערכי ה-AI הוחלו! לחץ "שמור שינויים" לאישור.');
+      });
+
+      document.getElementById('saveMealEditBtn').addEventListener('click', () => {
+        if (!editingMealId) return;
+        const desc = document.getElementById('editMealName').value.trim();
+        const kcal = parseInt(document.getElementById('editMealKcal').value, 10) || 0;
+        const protein = parseInt(document.getElementById('editMealProt').value, 10) || 0;
+        const base = DEFAULT_MEALS.find((m) => m.id === editingMealId);
+
+        dailyState.customMeals[editingMealId] = {
+          desc: desc || base.desc,
+          kcal,
+          protein
+        };
+        saveDailyState();
+        renderTodayTab();
+        closeMealModal();
+        showToast('הארוחה עודכנה בהצלחה ✅');
+      });
+
+      document.getElementById('resetMealDefaultBtn').addEventListener('click', () => {
+        if (!editingMealId) return;
+        delete dailyState.customMeals[editingMealId];
+        saveDailyState();
+        populateMealEditFields(editingMealId);
+        renderTodayTab();
+        showToast('הארוחה אופסה לברירת המחדל');
+      });
+
+      // ==================== INIT ====================
+      loadState();
+      document.getElementById('weightDateInput').value = getTodayDateStr();
+      renderTodayTab();
+      renderWeightTab();
+      checkEveningAlert();
+      setInterval(checkEveningAlert, 30000);
+    })();
+  </script>
+</body>
+</html>
